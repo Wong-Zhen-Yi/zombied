@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/assets/icon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Zombied — L4D Mechanics Prototype</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game"></canvas>
+      <div id="overlay">
+        <div id="title-screen" class="panel">
+          <h1>ZOMBIED</h1>
+          <p class="tagline">Left 4 Dead mechanics prototype · placeholder art</p>
+          <ul class="controls">
+            <li><kbd>WASD</kbd> Move</li>
+            <li><kbd>Mouse</kbd> Aim · <kbd>LMB</kbd> Shoot</li>
+            <li><kbd>R</kbd> Reload · <kbd>E</kbd> Use / Revive</li>
+            <li><kbd>1–4</kbd> Weapons · <kbd>F</kbd> Melee shove</li>
+            <li><kbd>Q</kbd> Heal (medkit) · <kbd>G</kbd> Pills</li>
+            <li><kbd>C</kbd> Pipe bomb · <kbd>V</kbd> Molotov</li>
+            <li><kbd>Space</kbd> Call for help (bots assist)</li>
+          </ul>
+          <button id="start-btn" type="button">Start Campaign</button>
+        </div>
+        <div id="end-screen" class="panel hidden">
+          <h2 id="end-title">Survivors Win</h2>
+          <p id="end-msg"></p>
+          <button id="restart-btn" type="button">Play Again</button>
+        </div>
+      </div>
+      <div id="hud" class="hidden">
+        <div id="survivor-panel"></div>
+        <div id="ammo-panel"></div>
+        <div id="prompt"></div>
+        <div id="director-meter" title="Director intensity"></div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

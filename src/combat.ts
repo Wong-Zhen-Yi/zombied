@@ -1,0 +1,521 @@
+import {
+  angleTo,
+  dist,
+  fromAngle,
+  norm,
+  randRange,
+  scale,
+  sub,
+  v,
+  type Vec2,
+} from "./math";
+import { losClear, segmentHitsWall } from "./map";
+import type {
+  BulletTrace,
+  Decal,
+  FloatingText,
+  Infected,
+  Projectile,
+  Rect,
+  Survivor,
+} from "./types";
+import { WEAPONS } from "./weapons";
+import { uid } from "./entities";
+
+export interface CombatFx {
+  traces: BulletTrace[];
+  decals: Decal[];
+  floats: FloatingText[];
+}
+
+export function createFx(): CombatFx {
+  return { traces: [], decals: [], floats: [] };
+}
+
+export function updateFx(fx: CombatFx, dt: number): void {
+  for (const t of fx.traces) t.life -= dt;
+  for (const d of fx.decals) d.life -= dt;
+  for (const f of fx.floats) {
+    f.life -= dt;
+    f.pos.y -= 18 * dt;
+  }
+  fx.traces = fx.traces.filter((t) => t.life > 0);
+  fx.decals = fx.decals.filter((d) => d.life > 0);
+  fx.floats = fx.floats.filter((f) => f.life > 0);
+}
+
+export function tryFire(
+  shooter: Survivor,
+  aim: Vec2,
+  walls: Rect[],
+  infected: Infected[],
+  survivors: Survivor[],
+  fx: CombatFx,
+  friendlyFire = true,
+): void {
+  if (shooter.state !== "alive") return;
+  if (shooter.pinnedBy || shooter.smokedBy) return;
+  if (shooter.healTimer > 0) return;
+  if (shooter.reloadTimer > 0) return;
+  if (shooter.fireCooldown > 0) return;
+
+  const weapon = WEAPONS[shooter.weapon];
+  if (shooter.mag <= 0) {
+    startReload(shooter);
+    return;
+  }
+
+  shooter.mag -= 1;
+  shooter.fireCooldown = weapon.fireRate;
+  const baseAngle = angleTo(shooter.pos, aim);
+
+  for (let p = 0; p < weapon.pellets; p++) {
+    const ang = baseAngle + randRange(-weapon.spread, weapon.spread);
+    const end = {
+      x: shooter.pos.x + Math.cos(ang) * weapon.range,
+      y: shooter.pos.y + Math.sin(ang) * weapon.range,
+    };
+    const wallHit = segmentHitsWall(
+      shooter.pos.x,
+      shooter.pos.y,
+      end.x,
+      end.y,
+      walls,
+    );
+    let hitPos = { x: wallHit.x, y: wallHit.y };
+    let bestT = wallHit.t;
+    let hitInf: Infected | null = null;
+    let hitSurv: Survivor | null = null;
+
+    for (const inf of infected) {
+      if (inf.state === "dead" || inf.state === "exploded") continue;
+      const t = rayCircleT(shooter.pos, end, inf.pos, inf.radius);
+      if (t !== null && t < bestT) {
+        bestT = t;
+        hitInf = inf;
+        hitSurv = null;
+        hitPos = {
+          x: shooter.pos.x + (end.x - shooter.pos.x) * t,
+          y: shooter.pos.y + (end.y - shooter.pos.y) * t,
+        };
+      }
+    }
+
+    if (friendlyFire) {
+      for (const s of survivors) {
+        if (s.id === shooter.id || s.state === "dead") continue;
+        const t = rayCircleT(shooter.pos, end, s.pos, s.radius);
+        if (t !== null && t < bestT) {
+          bestT = t;
+          hitSurv = s;
+          hitInf = null;
+          hitPos = {
+            x: shooter.pos.x + (end.x - shooter.pos.x) * t,
+            y: shooter.pos.y + (end.y - shooter.pos.y) * t,
+          };
+        }
+      }
+    }
+
+    fx.traces.push({ from: { ...shooter.pos }, to: hitPos, life: 0.06 });
+
+    if (hitInf) {
+      damageInfected(hitInf, weapon.damage, fx, survivors);
+      // Shove unlock on hunter pin if damaging the hunter
+      if (hitInf.state === "pinning" && hitInf.targetId) {
+        const victim = survivors.find((s) => s.id === hitInf!.targetId);
+        if (victim && hitInf.hp > 0) {
+          // keep pinning until hunter dies or shove
+        }
+      }
+    } else if (hitSurv) {
+      damageSurvivor(hitSurv, Math.ceil(weapon.damage * 0.35), fx, "ff");
+    } else {
+      fx.decals.push({
+        pos: hitPos,
+        life: 0.4,
+        color: "#555",
+        radius: 3,
+      });
+    }
+  }
+}
+
+export function shove(
+  survivor: Survivor,
+  walls: Rect[],
+  infected: Infected[],
+  survivors: Survivor[],
+  fx: CombatFx,
+): void {
+  if (survivor.state !== "alive" || survivor.shoveCooldown > 0) return;
+  if (survivor.pinnedBy || survivor.smokedBy) return;
+  survivor.shoveCooldown = 0.7;
+  const dir = fromAngle(survivor.facing, 1);
+  const reach = 52;
+
+  for (const inf of infected) {
+    if (inf.state === "dead") continue;
+    const to = sub(inf.pos, survivor.pos);
+    const d = Math.hypot(to.x, to.y);
+    if (d > reach + inf.radius) continue;
+    const nd = norm(to);
+    if (nd.x * dir.x + nd.y * dir.y < 0.2) continue;
+    if (!losClear(survivor.pos, inf.pos, walls)) continue;
+
+    damageInfected(inf, 8, fx, survivors);
+    inf.pos.x += nd.x * 48;
+    inf.pos.y += nd.y * 48;
+    inf.attackCooldown = Math.max(inf.attackCooldown, 0.6);
+    if (inf.state === "pounce") {
+      inf.state = "chase";
+      inf.specialTimer = 2;
+    }
+    if (inf.state === "pinning") {
+      releasePin(inf, survivors);
+      inf.state = "chase";
+      inf.specialTimer = 2.5;
+    }
+    if (inf.state === "tongue" && inf.targetId === survivor.id) {
+      releaseTongue(inf, survivors);
+    }
+  }
+
+  // Free self from tongue if shoving? L4D shove doesn't break tongue usually - skip
+  void walls;
+}
+
+export function startReload(s: Survivor): void {
+  const w = WEAPONS[s.weapon];
+  if (s.reloadTimer > 0) return;
+  if (s.mag >= w.magSize) return;
+  if (s.reserve <= 0) return;
+  s.reloadTimer = w.reloadTime;
+}
+
+export function finishReload(s: Survivor): void {
+  const w = WEAPONS[s.weapon];
+  const need = w.magSize - s.mag;
+  const take = Math.min(need, s.reserve);
+  s.mag += take;
+  s.reserve -= take;
+  s.reloadTimer = 0;
+}
+
+export function damageInfected(
+  inf: Infected,
+  amount: number,
+  fx: CombatFx,
+  survivors: Survivor[],
+): void {
+  if (inf.state === "dead" || inf.state === "exploded") return;
+  inf.hp -= amount;
+  inf.alerted = true;
+  fx.floats.push({
+    pos: v(inf.pos.x, inf.pos.y - inf.radius),
+    text: `${Math.round(amount)}`,
+    life: 0.5,
+    color: "#ffe08a",
+  });
+  fx.decals.push({
+    pos: { ...inf.pos },
+    life: 0.35,
+    color: "#5a1e1e",
+    radius: 6,
+  });
+
+  if (inf.hp <= 0) {
+    if (inf.kind === "boomer") {
+      explodeBoomer(inf, survivors, fx);
+    } else {
+      if (inf.state === "pinning") releasePin(inf, survivors);
+      if (inf.state === "tongue") releaseTongue(inf, survivors);
+      inf.state = "dead";
+    }
+  }
+}
+
+export function explodeBoomer(
+  inf: Infected,
+  survivors: Survivor[],
+  fx: CombatFx,
+): void {
+  inf.state = "exploded";
+  inf.hp = 0;
+  fx.decals.push({
+    pos: { ...inf.pos },
+    life: 1.2,
+    color: "#8a9a3a",
+    radius: 70,
+  });
+  for (const s of survivors) {
+    if (s.state === "dead") continue;
+    if (dist(s.pos, inf.pos) < 90) {
+      s.bileTimer = Math.max(s.bileTimer, 12);
+      damageSurvivor(s, 5, fx, "bile");
+    }
+  }
+}
+
+export function damageSurvivor(
+  s: Survivor,
+  amount: number,
+  fx: CombatFx,
+  _reason: string,
+): void {
+  if (s.state === "dead") return;
+
+  if (s.state === "incap") {
+    s.incapHp -= amount;
+    fx.floats.push({
+      pos: v(s.pos.x, s.pos.y - 20),
+      text: `${Math.round(amount)}`,
+      life: 0.45,
+      color: "#ff6b5a",
+    });
+    if (s.incapHp <= 0) {
+      killSurvivor(s, fx);
+    }
+    return;
+  }
+
+  // Temp HP absorbs first
+  if (s.tempHp > 0) {
+    const absorb = Math.min(s.tempHp, amount);
+    s.tempHp -= absorb;
+    amount -= absorb;
+  }
+  if (amount > 0) {
+    s.hp -= amount;
+  }
+  fx.floats.push({
+    pos: v(s.pos.x, s.pos.y - 20),
+    text: `${Math.round(amount || 1)}`,
+    life: 0.45,
+    color: "#ff6b5a",
+  });
+
+  if (s.hp <= 0) {
+    incapSurvivor(s, fx);
+  }
+}
+
+export function incapSurvivor(s: Survivor, fx: CombatFx): void {
+  s.hp = 0;
+  s.state = "incap";
+  s.incapHp = s.maxIncapHp;
+  s.bleedTimer = 45;
+  s.reviveProgress = 0;
+  s.healTimer = 0;
+  s.reloadTimer = 0;
+  // Clear pins on incap? keep smoked/pinned handling elsewhere
+  fx.floats.push({
+    pos: v(s.pos.x, s.pos.y - 28),
+    text: "INCAP",
+    life: 1.2,
+    color: "#ff4444",
+  });
+}
+
+export function killSurvivor(s: Survivor, fx: CombatFx): void {
+  s.state = "dead";
+  s.hp = 0;
+  s.incapHp = 0;
+  s.pinnedBy = null;
+  s.smokedBy = null;
+  fx.floats.push({
+    pos: v(s.pos.x, s.pos.y - 28),
+    text: "DEAD",
+    life: 1.5,
+    color: "#aa2222",
+  });
+}
+
+export function beginRevive(reviver: Survivor, target: Survivor): void {
+  if (reviver.state !== "alive") return;
+  if (target.state !== "incap") return;
+  if (reviver.pinnedBy || reviver.smokedBy) return;
+  if (dist(reviver.pos, target.pos) > 48) return;
+  target.beingRevivedBy = reviver.id;
+}
+
+export function updateRevive(
+  reviver: Survivor,
+  target: Survivor,
+  dt: number,
+  fx: CombatFx,
+): void {
+  if (target.beingRevivedBy !== reviver.id) return;
+  if (reviver.state !== "alive" || target.state !== "incap") {
+    target.beingRevivedBy = null;
+    target.reviveProgress = 0;
+    return;
+  }
+  if (dist(reviver.pos, target.pos) > 52) {
+    target.beingRevivedBy = null;
+    target.reviveProgress = 0;
+    return;
+  }
+  target.reviveProgress += dt / 5; // 5 seconds
+  if (target.reviveProgress >= 1) {
+    target.state = "alive";
+    target.hp = 30;
+    target.tempHp = 0;
+    target.incapHp = target.maxIncapHp;
+    target.bleedTimer = 0;
+    target.reviveProgress = 0;
+    target.beingRevivedBy = null;
+    fx.floats.push({
+      pos: v(target.pos.x, target.pos.y - 24),
+      text: "REVIVED",
+      life: 1,
+      color: "#7dcea0",
+    });
+  }
+}
+
+export function useMedkit(s: Survivor, fx: CombatFx): boolean {
+  if (s.state !== "alive" || s.medkits <= 0) return false;
+  if (s.healTimer > 0) return false;
+  if (s.hp >= s.maxHp && s.tempHp <= 0) return false;
+  s.medkits -= 1;
+  s.healTimer = 4;
+  s.healTarget = "self";
+  s.reloadTimer = 0;
+  fx.floats.push({
+    pos: v(s.pos.x, s.pos.y - 22),
+    text: "HEALING…",
+    life: 0.8,
+    color: "#7dcea0",
+  });
+  return true;
+}
+
+export function finishHeal(s: Survivor, fx: CombatFx): void {
+  s.hp = s.maxHp;
+  s.tempHp = 0;
+  s.healTimer = 0;
+  s.healTarget = null;
+  fx.floats.push({
+    pos: v(s.pos.x, s.pos.y - 22),
+    text: "HEALED",
+    life: 0.9,
+    color: "#7dcea0",
+  });
+}
+
+export function usePills(s: Survivor, fx: CombatFx): boolean {
+  if (s.state !== "alive" || s.pills <= 0) return false;
+  s.pills -= 1;
+  s.tempHp = Math.min(50, s.tempHp + 50);
+  fx.floats.push({
+    pos: v(s.pos.x, s.pos.y - 22),
+    text: "+TEMP",
+    life: 0.8,
+    color: "#6aa8d8",
+  });
+  return true;
+}
+
+export function throwUtility(
+  s: Survivor,
+  kind: "pipe" | "molotov",
+  aim: Vec2,
+  projectiles: Projectile[],
+): boolean {
+  if (s.state !== "alive") return false;
+  if (kind === "pipe" && s.pipes <= 0) return false;
+  if (kind === "molotov" && s.molotovs <= 0) return false;
+  if (kind === "pipe") s.pipes -= 1;
+  else s.molotovs -= 1;
+
+  const dir = norm(sub(aim, s.pos));
+  projectiles.push({
+    id: uid("proj"),
+    kind,
+    pos: v(s.pos.x + dir.x * 20, s.pos.y + dir.y * 20),
+    vel: scale(dir, kind === "pipe" ? 280 : 260),
+    life: kind === "pipe" ? 2.2 : 0.9,
+    radius: 8,
+    ownerId: s.id,
+  });
+  return true;
+}
+
+export function releasePin(inf: Infected, survivors: Survivor[]): void {
+  if (inf.targetId) {
+    const s = survivors.find((x) => x.id === inf.targetId);
+    if (s && s.pinnedBy === inf.id) s.pinnedBy = null;
+  }
+  inf.targetId = null;
+  inf.state = "chase";
+}
+
+export function releaseTongue(inf: Infected, survivors: Survivor[]): void {
+  if (inf.targetId) {
+    const s = survivors.find((x) => x.id === inf.targetId);
+    if (s && s.smokedBy === inf.id) {
+      s.smokedBy = null;
+    }
+  }
+  inf.targetId = null;
+  inf.tongueOrigin = null;
+  inf.tongueLength = 0;
+  inf.state = "chase";
+  inf.specialTimer = 3;
+}
+
+function rayCircleT(
+  from: Vec2,
+  to: Vec2,
+  center: Vec2,
+  radius: number,
+): number | null {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const fx = from.x - center.x;
+  const fy = from.y - center.y;
+  const a = dx * dx + dy * dy;
+  const b = 2 * (fx * dx + fy * dy);
+  const c = fx * fx + fy * fy - radius * radius;
+  let disc = b * b - 4 * a * c;
+  if (disc < 0 || a === 0) return null;
+  disc = Math.sqrt(disc);
+  const t1 = (-b - disc) / (2 * a);
+  const t2 = (-b + disc) / (2 * a);
+  if (t1 >= 0 && t1 <= 1) return t1;
+  if (t2 >= 0 && t2 <= 1) return t2;
+  return null;
+}
+
+export function applyExplosion(
+  pos: Vec2,
+  radius: number,
+  damage: number,
+  infected: Infected[],
+  survivors: Survivor[],
+  fx: CombatFx,
+  fire = false,
+): void {
+  fx.decals.push({
+    pos: { ...pos },
+    life: fire ? 3 : 0.8,
+    color: fire ? "#d4782a" : "#d4d4d4",
+    radius,
+  });
+  for (const inf of infected) {
+    if (inf.state === "dead") continue;
+    const d = dist(inf.pos, pos);
+    if (d < radius + inf.radius) {
+      const falloff = 1 - d / (radius + inf.radius);
+      damageInfected(inf, damage * falloff, fx, survivors);
+    }
+  }
+  for (const s of survivors) {
+    if (s.state === "dead") continue;
+    const d = dist(s.pos, pos);
+    if (d < radius * 0.7) {
+      damageSurvivor(s, damage * 0.25, fx, "explosion");
+    }
+  }
+}
