@@ -22,7 +22,9 @@ const SURVIVOR_DEFS = [
 export function createSurvivors(spawns: Vec2[]): Survivor[] {
   return SURVIVOR_DEFS.map((def, i) => {
     const spawn = spawns[i] ?? spawns[0] ?? v(100, 100);
-    const weapon: WeaponId = i === 0 ? "smg" : i === 1 ? "shotgun" : i === 2 ? "rifle" : "pistol";
+    // Halo-flavored kits — Magnum / Shotgun / BR / Sniper
+    const loadout: WeaponId[] = ["magnum", "shotgun", "br", "sniper"];
+    const weapon = loadout[i] ?? "rifle";
     const defW = WEAPONS[weapon];
     return {
       id: uid("surv"),
@@ -34,9 +36,15 @@ export function createSurvivors(spawns: Vec2[]): Survivor[] {
       radius: 14,
       facing: 0,
       pitch: 0,
+      height: 0,
+      velY: 0,
       hp: 100,
       maxHp: 100,
+      shield: 100,
+      maxShield: 100,
+      shieldDelay: 0,
       tempHp: 0,
+      bloom: 0,
       state: "alive",
       incapHp: 300,
       maxIncapHp: 300,
@@ -46,6 +54,7 @@ export function createSurvivors(spawns: Vec2[]): Survivor[] {
       pinnedBy: null,
       smokedBy: null,
       bileTimer: 0,
+      infection: 0,
       weapon,
       mag: defW.magSize,
       reserve: Math.floor(defW.reserveMax * 0.5),
@@ -71,11 +80,13 @@ interface InfectedStats {
 }
 
 const INFECTED_STATS: Record<InfectedKind, InfectedStats> = {
-  common: { hp: 50, speed: 95, radius: 12 },
-  hunter: { hp: 250, speed: 160, radius: 14 },
-  smoker: { hp: 250, speed: 110, radius: 15 },
-  boomer: { hp: 50, speed: 90, radius: 18 },
-  tank: { hp: 3000, speed: 130, radius: 28 },
+  infection: { hp: 30, speed: 200, radius: 7 },
+  combat: { hp: 60, speed: 118, radius: 12 },
+  carrier: { hp: 90, speed: 82, radius: 20 },
+  stalker: { hp: 180, speed: 170, radius: 13 },
+  whip: { hp: 210, speed: 100, radius: 14 },
+  ranged: { hp: 240, speed: 95, radius: 15 },
+  pure: { hp: 3400, speed: 120, radius: 30 },
 };
 
 export function createInfected(kind: InfectedKind, pos: Vec2): Infected {
@@ -93,7 +104,16 @@ export function createInfected(kind: InfectedKind, pos: Vec2): Infected {
     attackCooldown: 0,
     state: "idle",
     targetId: null,
-    specialTimer: kind === "hunter" ? 1.5 : kind === "smoker" ? 2 : 0,
+    specialTimer:
+      kind === "infection"
+        ? 0.8
+        : kind === "stalker"
+          ? 1.2
+          : kind === "whip"
+            ? 2
+            : kind === "ranged"
+              ? 1.5
+              : 0,
     tongueOrigin: null,
     tongueLength: 0,
     alerted: false,
@@ -102,9 +122,21 @@ export function createInfected(kind: InfectedKind, pos: Vec2): Infected {
 }
 
 export const INFECTED_COLORS: Record<InfectedKind, string> = {
-  common: "#6b8f4e",
-  hunter: "#3d6b2e",
-  smoker: "#5a6b4a",
-  boomer: "#8a9a3a",
-  tank: "#4a3a2a",
+  infection: "#8a5a70",
+  combat: "#5a6b3a",
+  carrier: "#7a4a60",
+  stalker: "#4a5a28",
+  whip: "#6a4a58",
+  ranged: "#3a5030",
+  pure: "#2a3a20",
+};
+
+export const FLOOD_FORM_LABEL: Record<InfectedKind, string> = {
+  infection: "INFECTION",
+  combat: "COMBAT",
+  carrier: "CARRIER",
+  stalker: "STALKER",
+  whip: "WHIP",
+  ranged: "RANGED",
+  pure: "PURE FORM",
 };

@@ -1,0 +1,37 @@
+# AGENTS.md — Zombied
+
+## What this is
+
+Browser **3D FPS** Left 4 Dead mechanics demo (Three.js + Vite + TypeScript). Placeholder meshes; swap art later.
+
+## Platforms
+
+- **Windows:** `zombied.cmd` / `scripts\zombied.ps1` (primary; verified on this machine)
+- **Linux / macOS:** `./zombied` (same command surface; not verified in every change)
+
+## Privacy
+
+No accounts, no telemetry, no user save data in-repo. Do not commit secrets. Demo uses only synthetic placeholder content.
+
+## Structure
+
+| Path | Role |
+| --- | --- |
+| `src/game.ts` | Loop, player, win/lose |
+| `src/view3d.ts` | Three.js scene / FPS camera |
+| `src/shapes.ts` | Box/cylinder primitives for guns, bodies, pickups |
+| `src/audio.ts` | Procedural SFX; master gain fixed at 0.1 |
+| `src/combat.ts` / `weapons.ts` | Guns, shove, utilities |
+| `src/ai.ts` / `director.ts` | Bots + AI Director |
+| `src/map.ts` | Outskirts map (`createOutskirtsLevel`) |
+| `scripts/` | Shared launcher |
+
+## Commands
+
+- `zombied` — deps, optional ff update, serve, open browser
+- `zombied verify` / `npm run verify` — `tsc` + production build
+- `npm run dev` — Vite only
+
+## Skipped Wong specs (deliberate)
+
+Tray / autostart / always-on service, device pairing, per-user app-data saves, and a Windows tray icon — this is a local browser demo, not a background host.

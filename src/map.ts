@@ -1,8 +1,14 @@
 import { v } from "./math";
-import type { Level, Pickup, Rect } from "./types";
+import type { Level, LevelWall, Pickup, Rect, WallStyle } from "./types";
 
-function wall(x: number, y: number, w: number, h: number): Rect {
-  return { x, y, w, h };
+function wall(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  style: WallStyle = "building",
+): LevelWall {
+  return { x, y, w, h, style };
 }
 
 function pickup(kind: Pickup["kind"], x: number, y: number): Pickup {
@@ -14,124 +20,283 @@ function pickup(kind: Pickup["kind"], x: number, y: number): Pickup {
   };
 }
 
-/** Build a linear campaign: start saferoom → streets → warehouse → finale → end saferoom. */
-export function createCampaignLevel(): Level {
-  const width = 3200;
-  const height = 1400;
-  const walls: Rect[] = [];
+/**
+ * Full Halo 2 Outskirts–inspired campaign path through Old Mombasa:
+ * courtyard LZ → street courtyards / sniper alleys → Hotel Zanzibar
+ * → beach run with towers → NM105 highway tunnel → extraction.
+ */
+export function createOutskirtsLevel(): Level {
+  const width = 6200;
+  const height = 3000;
+  const beachY = 1750;
+  const oceanY = 2450;
+  const walls: LevelWall[] = [];
 
-  // Outer bounds
+  // Bounds
   walls.push(
-    wall(0, 0, width, 40),
-    wall(0, height - 40, width, 40),
-    wall(0, 0, 40, height),
-    wall(width - 40, 0, 40, height),
+    wall(0, 0, width, 48, "building"),
+    wall(0, height - 48, width, 48, "building"),
+    wall(0, 0, 48, height, "building"),
+    wall(width - 48, 0, 48, height, "building"),
   );
 
-  // Start saferoom (left)
+  // =====================================================================
+  // ZONE 1 — Crash courtyard LZ (“Secure this area! Dig in!”)
+  // Open plaza ~280–1300 x, 520–1400 y
+  // =====================================================================
+  // Hotel Zanzibar west wing visible from LZ (lobby later is ZONE 3)
   walls.push(
-    wall(40, 40, 360, 40),
-    wall(40, 500, 360, 40),
-    wall(40, 80, 40, 420),
+    wall(48, 480, 280, 48, "hotel"),
+    wall(48, 1320, 280, 48, "hotel"),
+    wall(48, 528, 48, 792, "hotel"),
+    wall(280, 528, 48, 200, "hotel"),
+    wall(280, 1100, 48, 220, "hotel"),
   );
 
-  // Corridor out of start
-  walls.push(wall(360, 40, 40, 180), wall(360, 360, 40, 180));
-
-  // Street block A
+  // Plaza rim buildings
   walls.push(
-    wall(520, 160, 220, 40),
-    wall(520, 160, 40, 220),
-    wall(700, 160, 40, 220),
-    wall(520, 340, 220, 40),
+    wall(360, 220, 260, 140, "building"),
+    wall(700, 180, 320, 160, "building"),
+    wall(1100, 200, 200, 170, "building"),
+    wall(360, 1480, 280, 140, "building"),
+    wall(720, 1520, 340, 130, "building"),
+    wall(1140, 1460, 180, 160, "building"),
   );
+  // East gate towers (wide gap)
   walls.push(
-    wall(860, 520, 280, 40),
-    wall(860, 520, 40, 260),
-    wall(1100, 520, 40, 260),
-    wall(860, 740, 280, 40),
+    wall(1320, 380, 160, 220, "building"),
+    wall(1320, 1180, 160, 240, "building"),
   );
 
-  // Mid choke
-  walls.push(wall(1200, 40, 40, 420), wall(1200, 620, 40, 400));
-
-  // Warehouse interior
   walls.push(
-    wall(1380, 200, 40, 360),
-    wall(1380, 200, 520, 40),
-    wall(1860, 200, 40, 360),
-    wall(1380, 520, 200, 40),
-    wall(1700, 520, 200, 40),
+    wall(580, 700, 75, 48, "rubble"),
+    wall(900, 1220, 85, 55, "rubble"),
+    wall(1040, 680, 65, 42, "rubble"),
+    wall(820, 940, 260, 85, "wreck"), // crashed Pelican
   );
   walls.push(
-    wall(1480, 700, 40, 280),
-    wall(1680, 700, 40, 280),
-    wall(1480, 940, 240, 40),
+    wall(1450, 680, 40, 110, "gate"),
+    wall(1450, 1060, 40, 110, "gate"),
   );
 
-  // Open yard before finale
+  // =====================================================================
+  // ZONE 2 — Street courtyards + sniper alleys under overpass
+  // =====================================================================
+  // Courtyard 2
   walls.push(
-    wall(2100, 120, 280, 40),
-    wall(2100, 120, 40, 180),
-    wall(2340, 120, 40, 180),
-    wall(2100, 900, 320, 40),
-    wall(2100, 720, 40, 220),
-    wall(2380, 720, 40, 220),
+    wall(1580, 320, 180, 180, "building"),
+    wall(1580, 1280, 180, 200, "building"),
+    wall(1920, 280, 220, 200, "building"),
+    wall(1920, 1300, 220, 200, "building"),
   );
-
-  // End saferoom
   walls.push(
-    wall(2680, 480, 40, 160),
-    wall(2680, 480, 440, 40),
-    wall(2680, 760, 440, 40),
-    wall(3080, 520, 40, 240),
+    wall(1720, 900, 70, 45, "rubble"),
+    wall(1850, 1040, 60, 40, "rubble"),
   );
 
-  // Door blocks entry until survivors reach finale approach
-  const door = wall(2680, 640, 40, 120);
+  // Sniper alley / Liberty Street under elevated highway
+  walls.push(
+    wall(2240, 240, 360, 260, "building"),
+    wall(2240, 1280, 360, 300, "building"),
+    wall(2720, 200, 340, 280, "building"),
+    wall(2720, 1320, 300, 280, "building"),
+  );
+  walls.push(
+    wall(2180, 780, 1000, 150, "bridge"),
+    wall(2360, 760, 52, 190, "pillar"),
+    wall(2680, 760, 52, 190, "pillar"),
+    wall(3000, 760, 52, 190, "pillar"),
+  );
+  walls.push(
+    wall(2500, 920, 55, 40, "rubble"),
+    wall(2850, 900, 60, 45, "rubble"),
+  );
 
-  const startSaferoom = { x: 60, y: 80, w: 300, h: 400 };
-  const endSaferoom = { x: 2740, y: 540, w: 320, h: 200 };
+  // Courtyard 3 — meetup yard before Hotel Zanzibar (leave approach gap)
+  walls.push(
+    wall(3180, 260, 200, 200, "building"),
+    wall(3180, 1300, 200, 220, "building"),
+    wall(3480, 240, 160, 220, "building"),
+    wall(3480, 1280, 160, 220, "building"),
+  );
+  walls.push(
+    wall(3350, 880, 80, 50, "rubble"),
+    wall(3480, 1000, 55, 40, "rubble"),
+  );
 
+  // =====================================================================
+  // ZONE 3 — Hotel Zanzibar (playable interior)
+  // Enter from west street door, traverse south halls to beach exit
+  // =====================================================================
+  walls.push(
+    wall(3720, 520, 420, 48, "hotel"), // north solid
+    wall(3720, 1680, 140, 48, "hotel"), // south west
+    wall(4000, 1680, 140, 48, "hotel"), // south east (exit ~3860–4000)
+    wall(3720, 568, 48, 280, "hotel"), // west upper
+    wall(3720, 1000, 48, 680, "hotel"), // west lower — door gap y 848–1000
+    wall(4092, 568, 48, 1112, "hotel"), // east solid
+  );
+  walls.push(
+    wall(3780, 720, 120, 36, "interior"),
+    wall(4000, 720, 100, 36, "interior"),
+    wall(3780, 900, 100, 200, "interior"),
+    wall(4020, 900, 80, 200, "interior"),
+    wall(3780, 1200, 100, 180, "interior"),
+    wall(4020, 1200, 80, 220, "interior"),
+    wall(3780, 1480, 120, 36, "interior"),
+    wall(4000, 1480, 100, 36, "interior"),
+  );
+  walls.push(
+    wall(3880, 780, 90, 36, "rubble"),
+    wall(3920, 1100, 50, 40, "rubble"),
+  );
+
+  // =====================================================================
+  // ZONE 4 — Beach (A Day at the Beach)
+  // Wide sand south of hotel, run east toward tunnel
+  // =====================================================================
+  // Seawall / city edge north of sand (leave hotel exit open ~3880–4040)
+  walls.push(
+    wall(3200, 1680, 520, 60, "building"),
+    wall(4140, 1680, 400, 60, "building"),
+    wall(4600, 1600, 280, 140, "building"),
+    wall(5000, 1560, 260, 160, "building"),
+  );
+
+  // Covenant watchtowers
+  walls.push(
+    wall(3400, 1980, 65, 65, "tower"),
+    wall(3900, 2100, 65, 65, "tower"),
+    wall(4400, 2000, 65, 65, "tower"),
+    wall(4900, 2080, 65, 65, "tower"),
+    wall(3700, 2300, 60, 60, "tower"),
+  );
+
+  // AA gun pads
+  walls.push(
+    wall(3550, 1880, 90, 90, "aa"),
+    wall(4200, 1920, 90, 90, "aa"),
+    wall(4750, 1880, 90, 90, "aa"),
+  );
+
+  // Seawall rubble / cover
+  walls.push(
+    wall(3300, 1850, 160, 40, "rubble"),
+    wall(3800, 1860, 140, 40, "rubble"),
+    wall(4300, 1840, 150, 40, "rubble"),
+    wall(4800, 1860, 130, 40, "rubble"),
+    wall(3600, 2200, 110, 42, "rubble"),
+    wall(4500, 2240, 120, 42, "rubble"),
+  );
+
+  // Beached Pelican
+  walls.push(
+    wall(4100, 2320, 280, 80, "wreck"),
+  );
+
+  // =====================================================================
+  // ZONE 5 — NM105 highway tunnel → extraction (Metropolis link)
+  // =====================================================================
+  // Elevated approach deck
+  walls.push(
+    wall(5200, 780, 700, 200, "bridge"),
+    wall(5320, 760, 55, 240, "pillar"),
+    wall(5560, 760, 55, 240, "pillar"),
+    wall(5800, 760, 55, 240, "pillar"),
+  );
+
+  // Ramp / cut from beach up toward tunnel (side walls)
+  walls.push(
+    wall(5100, 1680, 80, 400, "building"),
+    wall(5100, 980, 80, 400, "building"),
+    wall(5100, 1380, 200, 60, "rubble"),
+  );
+
+  // Tunnel tube
+  walls.push(
+    wall(5300, 560, 700, 120, "building"),
+    wall(5300, 1100, 520, 140, "building"),
+    wall(5820, 1100, 180, 360, "building"),
+  );
+
+  // Extraction bunker past tunnel
+  walls.push(
+    wall(5920, 760, 40, 140, "building"),
+    wall(5920, 1040, 40, 160, "building"),
+    wall(5920, 720, 220, 40, "building"),
+    wall(5920, 1200, 220, 40, "building"),
+    wall(6100, 760, 40, 440, "building"),
+  );
+
+  const door = wall(5920, 900, 40, 140, "gate");
+
+  const startSaferoom = { x: 70, y: 580, w: 210, h: 480 };
+  const endSaferoom = { x: 5970, y: 780, w: 120, h: 400 };
+
+  // Dig-in spawn — look east across plaza
   const spawnPoints = [
-    v(180, 220),
-    v(220, 300),
-    v(140, 340),
-    v(260, 180),
+    v(420, 960),
+    v(300, 900),
+    v(280, 1020),
+    v(320, 960),
   ];
 
   const infectedSpawns = [
-    v(480, 700),
-    v(640, 900),
-    v(980, 280),
-    v(1050, 1000),
-    v(1320, 780),
-    v(1560, 360),
-    v(1760, 820),
-    v(2000, 400),
-    v(2200, 600),
-    v(2460, 500),
-    v(2500, 1000),
-    v(1900, 1100),
-    v(800, 1100),
-    v(600, 500),
+    // Courtyard 2 / gate
+    v(1600, 900),
+    v(1750, 800),
+    v(1800, 1080),
+    // Sniper alley
+    v(2400, 880),
+    v(2600, 920),
+    v(2900, 860),
+    v(3100, 900),
+    // Pre-hotel yard
+    v(3350, 860),
+    v(3500, 1000),
+    // Hotel interior
+    v(3900, 800),
+    v(3950, 1100),
+    v(3920, 1400),
+    // Beach
+    v(3500, 2000),
+    v(4000, 2100),
+    v(4500, 2050),
+    v(4800, 2150),
+    v(4200, 2300),
+    // Tunnel
+    v(5400, 900),
+    v(5600, 940),
+    v(5800, 880),
+    v(2500, 700),
+    v(3700, 700),
   ];
 
   const pickups: Pickup[] = [
-    pickup("ammo", 300, 420),
-    pickup("medkit", 200, 420),
-    pickup("pills", 250, 140),
-    pickup("ammo", 980, 450),
-    pickup("medkit", 920, 680),
-    pickup("pipe", 1020, 680),
-    pickup("ammo", 1600, 420),
-    pickup("molotov", 1540, 820),
-    pickup("medkit", 1740, 820),
-    pickup("pills", 2200, 560),
-    pickup("ammo", 2300, 560),
-    pickup("medkit", 2440, 840),
-    pickup("ammo", 2860, 600),
-    pickup("medkit", 2940, 700),
+    // LZ
+    pickup("ammo", 200, 1100),
+    pickup("medkit", 160, 1100),
+    pickup("pills", 200, 700),
+    pickup("ammo", 900, 900),
+    pickup("pipe", 1100, 1000),
+    // Alleys
+    pickup("medkit", 1800, 920),
+    pickup("ammo", 2550, 900),
+    pickup("molotov", 2900, 880),
+    pickup("ammo", 3400, 900),
+    // Hotel
+    pickup("medkit", 3920, 680),
+    pickup("ammo", 3960, 1250),
+    pickup("pills", 3900, 1550),
+    // Beach
+    pickup("ammo", 3600, 1950),
+    pickup("medkit", 4300, 2050),
+    pickup("pipe", 4700, 1980),
+    pickup("ammo", 4150, 2250),
+    // Tunnel / end
+    pickup("ammo", 5450, 920),
+    pickup("medkit", 6000, 920),
+    pickup("ammo", 6040, 1120),
   ];
 
   return {
@@ -145,7 +310,19 @@ export function createCampaignLevel(): Level {
     door,
     doorOpen: false,
     pickups,
+    oceanY,
+    beachY,
   };
+}
+
+/** @deprecated Prefer createOutskirtsLevel. */
+export function createCityLevel(): Level {
+  return createOutskirtsLevel();
+}
+
+/** @deprecated Prefer createOutskirtsLevel. */
+export function createCampaignLevel(): Level {
+  return createOutskirtsLevel();
 }
 
 export function allWalls(level: Level): Rect[] {
@@ -170,6 +347,46 @@ export function circleHitsRect(
   return dx * dx + dy * dy < radius * radius;
 }
 
+/**
+ * Push overlapping survivor circles apart (half each), then re-resolve walls.
+ * Keeps AI teammates (and the player) from stacking in the same spot.
+ */
+export function separateSurvivors(
+  survivors: readonly { pos: { x: number; y: number }; radius: number; state: string }[],
+  walls: Rect[],
+  padding = 4,
+): void {
+  const list = survivors.filter((s) => s.state !== "dead");
+  for (let pass = 0; pass < 3; pass++) {
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const a = list[i]!;
+        const b = list[j]!;
+        const dx = a.pos.x - b.pos.x;
+        const dy = a.pos.y - b.pos.y;
+        const minD = a.radius + b.radius + padding;
+        const d = Math.hypot(dx, dy);
+        if (d >= minD) continue;
+        if (d < 1e-6) {
+          a.pos.x += minD * 0.5;
+          b.pos.x -= minD * 0.5;
+          continue;
+        }
+        const push = (minD - d) / (2 * d);
+        a.pos.x += dx * push;
+        a.pos.y += dy * push;
+        b.pos.x -= dx * push;
+        b.pos.y -= dy * push;
+      }
+    }
+  }
+  for (const s of list) {
+    const w = resolveCircleWalls(s.pos.x, s.pos.y, s.radius, walls);
+    s.pos.x = w.x;
+    s.pos.y = w.y;
+  }
+}
+
 /** Resolve circle against AABB walls; returns corrected position. */
 export function resolveCircleWalls(
   x: number,
@@ -181,13 +398,17 @@ export function resolveCircleWalls(
   let py = y;
   for (let pass = 0; pass < 3; pass++) {
     for (const r of walls) {
+      // Elevated bridge decks are visual-only for top-down collision —
+      // players walk under them. Pillars still collide.
+      const style = (r as LevelWall).style;
+      if (style === "bridge") continue;
+
       const nearestX = Math.max(r.x, Math.min(px, r.x + r.w));
       const nearestY = Math.max(r.y, Math.min(py, r.y + r.h));
-      let dx = px - nearestX;
-      let dy = py - nearestY;
+      const dx = px - nearestX;
+      const dy = py - nearestY;
       const d2 = dx * dx + dy * dy;
       if (d2 >= radius * radius || d2 === 0) {
-        // Inside rect: push out along smallest axis
         if (
           px > r.x &&
           px < r.x + r.w &&
@@ -228,6 +449,7 @@ export function segmentHitsWall(
   let hit = false;
 
   for (const r of walls) {
+    if ((r as LevelWall).style === "bridge") continue;
     const edges: [number, number, number, number][] = [
       [r.x, r.y, r.x + r.w, r.y],
       [r.x, r.y + r.h, r.x + r.w, r.y + r.h],

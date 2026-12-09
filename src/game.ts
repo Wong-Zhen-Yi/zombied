@@ -1,4 +1,5 @@
 import { updateInfectedAi, updateSurvivorBots } from "./ai";
+import { sfx } from "./audio";
 import {
   applyExplosion,
   beginRevive,
@@ -9,6 +10,7 @@ import {
   startReload,
   throwUtility,
   tryFire,
+  tryFloodConvert,
   updateFx,
   updateRevive,
   useMedkit,
@@ -20,9 +22,10 @@ import { createInfected, createSurvivors, resetIds } from "./entities";
 import { Input } from "./input";
 import {
   allWalls,
-  createCampaignLevel,
+  createOutskirtsLevel,
   pointInRect,
   resolveCircleWalls,
+  separateSurvivors,
 } from "./map";
 import { clamp, dist, v } from "./math";
 import { EYE_HEIGHT, View3D } from "./view3d";
@@ -39,6 +42,9 @@ import { WEAPON_ORDER, WEAPONS } from "./weapons";
 
 const LOOK_SENS = 0.0022;
 const MOVE_SPEED = 195;
+const SPRINT_MULT = 1.65;
+const JUMP_SPEED = 290;
+const GRAVITY = 820;
 
 export class Game {
   canvas: HTMLCanvasElement;
@@ -52,6 +58,7 @@ export class Game {
   director!: DirectorState;
   fx: CombatFx = createFx();
   prompt = "";
+  private floodConverted = new Set<string>();
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -62,11 +69,16 @@ export class Game {
 
   start(): void {
     resetIds();
-    this.level = createCampaignLevel();
+    this.floodConverted.clear();
+    this.level = createOutskirtsLevel();
     this.survivors = createSurvivors(this.level.spawnPoints);
-    this.infected = this.level.infectedSpawns
-      .slice(0, 6)
-      .map((p) => createInfected("common", p));
+    // Opening Flood mix — several forms visible early
+    this.infected = [
+      ...this.level.infectedSpawns.slice(0, 4).map((p) => createInfected("combat", p)),
+      ...this.level.infectedSpawns.slice(4, 7).map((p) => createInfected("infection", p)),
+      createInfected("stalker", this.level.infectedSpawns[7]!),
+      createInfected("carrier", this.level.infectedSpawns[8]!),
+    ];
     this.projectiles = [];
     this.director = createDirector();
     this.fx = createFx();
@@ -74,9 +86,9 @@ export class Game {
     this.view.resetLevel(this.level);
     const player = this.survivors.find((s) => s.isPlayer);
     if (player) {
-      // Face down the campaign corridor (+X)
+      // Look east across the open courtyard — Pelican wreck + gate + skyline
       player.facing = -Math.PI / 2;
-      player.pitch = 0;
+      player.pitch = -0.12;
       this.view.setLook(player.facing, player.pitch);
     }
     this.input.requestLock();
@@ -113,6 +125,22 @@ export class Game {
           s.smokedBy = null;
         }
       }
+      // Halo bloom settles when not firing
+      if (s.fireCooldown <= 0 && s.bloom > 0) {
+        s.bloom = Math.max(0, s.bloom - dt * 0.22);
+      }
+      // Shield recharge: delay, then refill
+      if (s.state === "alive") {
+        if (s.shieldDelay > 0) {
+          s.shieldDelay = Math.max(0, s.shieldDelay - dt);
+        } else if (s.shield < s.maxShield) {
+          s.shield = Math.min(s.maxShield, s.shield + 75 * dt);
+        }
+      }
+      // Slow Flood biomass creep while spore-marked
+      if (s.state !== "dead" && s.bileTimer > 0 && s.infection < 100) {
+        s.infection = Math.min(100, s.infection + dt * 2.5);
+      }
     }
 
     this.handlePlayer(player, walls, dt);
@@ -145,7 +173,7 @@ export class Game {
       updateRevive(reviver, s, dt, this.fx);
     }
 
-    updateInfectedAi(
+    const floodBorn = updateInfectedAi(
       this.infected,
       this.survivors,
       this.level,
@@ -153,6 +181,16 @@ export class Game {
       dt,
       this.fx,
     );
+    this.infected.push(...floodBorn);
+
+    // Death while infected → combat form (once per survivor)
+    for (const s of this.survivors) {
+      if (s.state !== "dead" || s.infection < 25) continue;
+      if (this.floodConverted.has(s.id)) continue;
+      this.floodConverted.add(s.id);
+      const born = tryFloodConvert(s, this.fx, true);
+      if (born) this.infected.push(born);
+    }
 
     const spawned = updateDirector(
       this.director,
@@ -169,11 +207,12 @@ export class Game {
       const near = this.survivors.some(
         (s) =>
           s.state !== "dead" &&
-          s.pos.x > 2500 &&
-          dist(s.pos, v(this.level.door.x, this.level.door.y + 60)) < 160,
+          s.pos.x > this.level.endSaferoom.x - 450 &&
+          dist(s.pos, v(this.level.door.x, this.level.door.y + 60)) < 180,
       );
       if (near || this.director.finaleActive) {
         this.level.doorOpen = true;
+        sfx.door();
         this.fx.floats.push({
           pos: v(this.level.door.x, this.level.door.y),
           text: "DOOR OPEN",
@@ -234,13 +273,37 @@ export class Game {
       }
     }
 
-    // WASD relative to yaw
+    // Jump (Space) when grounded
+    const grounded = player.height <= 0.01;
+    if (grounded) {
+      player.height = 0;
+      player.velY = 0;
+      if (this.input.pressed("Space")) {
+        player.velY = JUMP_SPEED;
+        player.height = 0.02;
+      }
+    } else {
+      player.velY -= GRAVITY * dt;
+      player.height += player.velY * dt;
+      if (player.height <= 0) {
+        player.height = 0;
+        player.velY = 0;
+      }
+    }
+
+    // WASD relative to yaw; Shift = sprint while moving forward on ground
     let mx = 0;
     let mz = 0;
     if (this.input.down("KeyW") || this.input.down("ArrowUp")) mz -= 1;
     if (this.input.down("KeyS") || this.input.down("ArrowDown")) mz += 1;
     if (this.input.down("KeyA") || this.input.down("ArrowLeft")) mx -= 1;
     if (this.input.down("KeyD") || this.input.down("ArrowRight")) mx += 1;
+    const sprinting =
+      grounded &&
+      mz < 0 &&
+      (this.input.down("ShiftLeft") || this.input.down("ShiftRight"));
+    const speed =
+      MOVE_SPEED * (sprinting ? SPRINT_MULT : 1) * (grounded ? 1 : 0.85);
     if (mx || mz) {
       const len = Math.hypot(mx, mz);
       mx /= len;
@@ -249,11 +312,15 @@ export class Game {
       const forwardZ = -Math.cos(player.facing);
       const rightX = Math.cos(player.facing);
       const rightZ = -Math.sin(player.facing);
-      // W sets mz=-1 → move along forward
       const wishX = forwardX * -mz + rightX * mx;
       const wishZ = forwardZ * -mz + rightZ * mx;
-      player.pos.x += wishX * MOVE_SPEED * dt;
-      player.pos.y += wishZ * MOVE_SPEED * dt;
+      player.vel.x = wishX * speed;
+      player.vel.y = wishZ * speed;
+      player.pos.x += wishX * speed * dt;
+      player.pos.y += wishZ * speed * dt;
+    } else {
+      player.vel.x = 0;
+      player.vel.y = 0;
     }
 
     const resolved = resolveCircleWalls(
@@ -264,11 +331,12 @@ export class Game {
     );
     player.pos.x = resolved.x;
     player.pos.y = resolved.y;
+    separateSurvivors(this.survivors, walls);
 
-    if (this.input.pressed("Digit1")) this.swapWeapon(player, "pistol");
-    if (this.input.pressed("Digit2")) this.swapWeapon(player, "smg");
-    if (this.input.pressed("Digit3")) this.swapWeapon(player, "shotgun");
-    if (this.input.pressed("Digit4")) this.swapWeapon(player, "rifle");
+    if (this.input.pressed("Digit1")) this.swapWeapon(player, WEAPON_ORDER[0]!);
+    if (this.input.pressed("Digit2")) this.swapWeapon(player, WEAPON_ORDER[1]!);
+    if (this.input.pressed("Digit3")) this.swapWeapon(player, WEAPON_ORDER[2]!);
+    if (this.input.pressed("Digit4")) this.swapWeapon(player, WEAPON_ORDER[3]!);
     if (this.input.pressed("KeyR")) startReload(player);
     if (this.input.pressed("KeyF")) {
       shove(player, walls, this.infected, this.survivors, this.fx);
@@ -287,8 +355,9 @@ export class Game {
     if (this.input.pressed("KeyV") && player.molotovs > 0) {
       throwUtility(player, "molotov", aimPoint, this.projectiles);
     }
-    if (this.input.pressed("Space")) player.callHelpTimer = 3;
+    if (this.input.pressed("KeyT")) player.callHelpTimer = 3;
 
+    const eyeY = EYE_HEIGHT + player.height;
     const weapon = WEAPONS[player.weapon];
     if (this.input.mouse.down && this.input.pointerLocked) {
       if (weapon.automatic || this.input.mouse.justPressed) {
@@ -298,7 +367,7 @@ export class Game {
             mode: "fps",
             origin: {
               x: player.pos.x,
-              y: EYE_HEIGHT,
+              y: eyeY,
               z: player.pos.y,
             },
             yaw: player.facing,
@@ -310,6 +379,8 @@ export class Game {
           this.fx,
           true,
         );
+        // Apply recoil punch to camera
+        this.view.setLook(player.facing, player.pitch);
       }
     }
   }
@@ -358,6 +429,7 @@ export class Game {
                 ? "Press E — Take Pipe Bomb"
                 : "Press E — Take Molotov";
       if (this.input.pressed("KeyE") && !downed) {
+        let took = false;
         if (p.kind === "ammo") {
           const w = WEAPONS[player.weapon];
           player.reserve = Math.min(
@@ -365,19 +437,25 @@ export class Game {
             player.reserve + Math.floor(w.magSize * 3),
           );
           p.taken = true;
+          took = true;
         } else if (p.kind === "medkit") {
           player.medkits += 1;
           p.taken = true;
+          took = true;
         } else if (p.kind === "pills") {
           player.pills += 1;
           p.taken = true;
+          took = true;
         } else if (p.kind === "pipe") {
           player.pipes += 1;
           p.taken = true;
+          took = true;
         } else if (p.kind === "molotov") {
           player.molotovs += 1;
           p.taken = true;
+          took = true;
         }
+        if (took) sfx.pickup();
       }
       break;
     }
@@ -399,7 +477,7 @@ export class Game {
 
       if (p.kind === "pipe") {
         for (const inf of this.infected) {
-          if (inf.kind !== "common" || inf.state === "dead") continue;
+          if (inf.kind !== "combat" || inf.state === "dead") continue;
           if (dist(inf.pos, p.pos) < 280) {
             inf.alerted = true;
             inf.wanderTarget = { ...p.pos };
@@ -439,6 +517,7 @@ export class Game {
   checkWinLose(): void {
     const living = this.survivors.filter((s) => s.state !== "dead");
     if (living.length === 0) {
+      if (this.phase === "playing") sfx.lose();
       this.phase = "lost";
       return;
     }
@@ -447,6 +526,7 @@ export class Game {
         pointInRect(s.pos.x, s.pos.y, this.level.endSaferoom),
       );
       if (allIn && living.length > 0) {
+        if (this.phase === "playing") sfx.win();
         this.phase = "won";
       }
     }
@@ -454,7 +534,7 @@ export class Game {
 
   render(): void {
     if (this.phase === "title") {
-      this.view.renderer.setClearColor(0x0c0e10, 1);
+      this.view.renderer.setClearColor(0x7ec4e0, 1);
       this.view.renderer.clear();
       return;
     }
@@ -477,9 +557,13 @@ export class Game {
       player,
       prompt: this.prompt,
       intensity: this.director?.intensity ?? 0,
+      directorPhase: this.director?.phase ?? "calm",
+      finaleActive: this.director?.finaleActive ?? false,
       phase: this.phase,
       weaponOrder: WEAPON_ORDER,
       pointerLocked: this.input.pointerLocked,
+      hitMarker: this.fx.hitMarker,
+      bloom: player?.bloom ?? 0,
     };
   }
 }

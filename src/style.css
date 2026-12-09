@@ -1,13 +1,45 @@
+@font-face {
+  font-family: "Barlow Condensed";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/assets/fonts/barlow-condensed-400-latin.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Barlow Condensed";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/assets/fonts/barlow-condensed-700-latin.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Share Tech Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/assets/fonts/share-tech-mono-400-latin.woff2") format("woff2");
+}
+
 :root {
   --bg: #0c0e10;
-  --panel: #14181c;
-  --ink: #e8ece8;
-  --muted: #8a948c;
-  --accent: #c4a35a;
-  --danger: #c44b3c;
-  --safe: #4a8f5c;
-  --font-display: "Segoe UI", "Helvetica Neue", sans-serif;
-  --font-body: "Segoe UI", "Helvetica Neue", sans-serif;
+  --panel: rgba(12, 16, 20, 0.78);
+  --panel-edge: rgba(255, 255, 255, 0.08);
+  --ink: #e6ebe4;
+  --muted: #9aa396;
+  --accent: #d4b06a;
+  --danger: #e05545;
+  --warn: #d4893a;
+  --safe: #5cab6e;
+  --temp: #6eb0d8;
+  --font-hud: "Barlow Condensed", "Segoe UI", sans-serif;
+  --font-num: "Share Tech Mono", ui-monospace, monospace;
+  --font-body: "Barlow Condensed", "Segoe UI", sans-serif;
+  --safe-pad: max(0.85rem, env(safe-area-inset-left));
+  --safe-pad-r: max(0.85rem, env(safe-area-inset-right));
+  --safe-pad-b: max(0.85rem, env(safe-area-inset-bottom));
+  --safe-pad-t: max(0.85rem, env(safe-area-inset-top));
 }
 
 * {
@@ -27,6 +59,11 @@ body,
   font-family: var(--font-body);
 }
 
+::selection {
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: #111;
+}
+
 #game {
   display: block;
   width: 100%;
@@ -35,48 +72,112 @@ body,
   background: #1a1f24;
 }
 
+/* —— Crosshair (Halo bloom opens the gap) —— */
 #crosshair {
+  --bloom: 0px;
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 14px;
-  height: 14px;
-  margin: -7px 0 0 -7px;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
   pointer-events: none;
   z-index: 3;
 }
 
-#crosshair::before,
-#crosshair::after {
+#crosshair .ch {
+  position: absolute;
+  background: rgba(232, 236, 232, 0.92);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+
+#crosshair .ch-h {
+  left: calc(0px - var(--bloom));
+  top: 10px;
+  width: calc(22px + var(--bloom) * 2);
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    rgba(232, 236, 232, 0.92) 0 7px,
+    transparent 7px calc(15px + var(--bloom) * 2),
+    rgba(232, 236, 232, 0.92) calc(15px + var(--bloom) * 2) 100%
+  );
+  box-shadow: none;
+}
+
+#crosshair .ch-v {
+  left: 10px;
+  top: calc(0px - var(--bloom));
+  width: 2px;
+  height: calc(22px + var(--bloom) * 2);
+  background: linear-gradient(
+    180deg,
+    rgba(232, 236, 232, 0.92) 0 7px,
+    transparent 7px calc(15px + var(--bloom) * 2),
+    rgba(232, 236, 232, 0.92) calc(15px + var(--bloom) * 2) 100%
+  );
+  box-shadow: none;
+}
+
+#crosshair .ch-dot {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  width: 2px;
+  height: 2px;
+  background: rgba(232, 236, 232, 0.95);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+}
+
+#hit-marker {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.05s linear;
+}
+
+#hit-marker.show {
+  opacity: 1;
+}
+
+#hit-marker::before,
+#hit-marker::after {
   content: "";
   position: absolute;
-  background: rgba(232, 236, 232, 0.85);
-}
-
-#crosshair::before {
-  left: 6px;
+  left: 8px;
   top: 0;
   width: 2px;
-  height: 14px;
+  height: 18px;
+  background: #ff3b2f;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
 }
 
-#crosshair::after {
-  left: 0;
-  top: 6px;
-  width: 14px;
-  height: 2px;
+#hit-marker::before {
+  transform: rotate(45deg);
+}
+
+#hit-marker::after {
+  transform: rotate(-45deg);
 }
 
 #click-lock {
   position: absolute;
   left: 50%;
-  top: 18%;
+  top: 16%;
   transform: translateX(-50%);
-  background: color-mix(in srgb, var(--panel) 90%, transparent);
-  border: 1px solid #2a3238;
-  padding: 0.5rem 1rem;
-  font-size: 0.9rem;
+  background: var(--panel);
+  border: 1px solid var(--panel-edge);
+  padding: 0.45rem 0.95rem;
+  font-size: 0.95rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   color: var(--accent);
+  z-index: 4;
 }
 
 #overlay {
@@ -90,7 +191,7 @@ body,
 
 #overlay .panel {
   pointer-events: auto;
-  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  background: color-mix(in srgb, #14181c 94%, transparent);
   border: 1px solid #2a3238;
   padding: 2rem 2.5rem;
   max-width: 28rem;
@@ -99,22 +200,25 @@ body,
 }
 
 #overlay h1 {
-  font-family: var(--font-display);
-  font-size: 2.75rem;
-  letter-spacing: 0.18em;
+  font-family: var(--font-hud);
+  font-size: 3rem;
+  letter-spacing: 0.2em;
   font-weight: 700;
   color: var(--accent);
 }
 
 #overlay h2 {
-  font-size: 1.75rem;
+  font-family: var(--font-hud);
+  font-size: 1.9rem;
+  letter-spacing: 0.04em;
   margin-bottom: 0.5rem;
 }
 
 .tagline {
   color: var(--muted);
   margin: 0.5rem 0 1.25rem;
-  font-size: 0.95rem;
+  font-size: 1.05rem;
+  letter-spacing: 0.02em;
 }
 
 .controls {
@@ -124,7 +228,7 @@ body,
   display: grid;
   gap: 0.45rem;
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: 1rem;
 }
 
 .controls kbd {
@@ -132,10 +236,10 @@ body,
   min-width: 1.4rem;
   padding: 0.1rem 0.35rem;
   border: 1px solid #3a444c;
-  border-radius: 3px;
   background: #1c2228;
   color: var(--ink);
-  font-size: 0.8rem;
+  font-family: var(--font-num);
+  font-size: 0.78rem;
   text-align: center;
 }
 
@@ -145,8 +249,10 @@ button {
   background: transparent;
   color: var(--accent);
   padding: 0.7rem 1.4rem;
-  font-size: 1rem;
-  letter-spacing: 0.06em;
+  font-family: var(--font-hud);
+  font-size: 1.1rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
 }
@@ -160,43 +266,176 @@ button:hover {
   display: none !important;
 }
 
+/* —— In-game HUD —— */
 #hud {
   position: absolute;
   inset: 0;
   pointer-events: none;
   z-index: 1;
+  font-family: var(--font-hud);
+}
+
+#hurt-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease-out;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 42%,
+    rgba(120, 12, 8, 0.55) 100%
+  );
+  z-index: 0;
+}
+
+#hurt-vignette.critical {
+  animation: pulse-hurt 0.9s ease-in-out infinite;
+}
+
+@keyframes pulse-hurt {
+  0%,
+  100% {
+    opacity: var(--hurt, 0);
+  }
+  50% {
+    opacity: calc(var(--hurt, 0) * 1.25);
+  }
+}
+
+#pressure {
+  position: absolute;
+  top: var(--safe-pad-t);
+  right: var(--safe-pad-r);
+  width: min(11rem, 42vw);
+  z-index: 2;
+}
+
+.pressure-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 0.78rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 0.28rem;
+}
+
+.pressure-label #pressure-phase {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.pressure-label #pressure-phase.peak,
+.pressure-label #pressure-phase.finale {
+  color: var(--danger);
+}
+
+.pressure-label #pressure-phase.build {
+  color: var(--warn);
+}
+
+#director-meter {
+  height: 5px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid var(--panel-edge);
+  overflow: hidden;
+}
+
+#director-meter::after {
+  content: "";
+  display: block;
+  height: 100%;
+  width: var(--intensity, 0%);
+  background: linear-gradient(90deg, var(--safe), var(--accent) 55%, var(--danger));
+  transition: width 0.2s ease-out;
 }
 
 #survivor-panel {
   position: absolute;
-  left: 1rem;
-  bottom: 1rem;
+  left: var(--safe-pad);
+  bottom: var(--safe-pad-b);
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
-  min-width: 14rem;
+  gap: 0.35rem;
+  width: min(15.5rem, 46vw);
+  z-index: 2;
 }
 
 .survivor-card {
-  background: color-mix(in srgb, var(--panel) 88%, transparent);
-  border: 1px solid #2a3238;
-  padding: 0.45rem 0.65rem;
-  font-size: 0.82rem;
+  display: grid;
+  grid-template-columns: 4px 1fr;
+  gap: 0 0.55rem;
+  align-items: center;
+  background: var(--panel);
+  border: 1px solid var(--panel-edge);
+  padding: 0.4rem 0.55rem 0.4rem 0;
+  min-height: 2.85rem;
+}
+
+.survivor-card .swatch {
+  align-self: stretch;
+  background: var(--swatch, var(--accent));
+  margin: -1px 0 -1px -1px;
+}
+
+.survivor-card .body {
+  min-width: 0;
 }
 
 .survivor-card.local {
-  border-color: var(--accent);
+  background: color-mix(in srgb, var(--panel) 70%, rgba(212, 176, 106, 0.12));
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--panel-edge));
+}
+
+.survivor-card.dead {
+  opacity: 0.45;
 }
 
 .survivor-card .name {
   display: flex;
   justify-content: space-between;
-  margin-bottom: 0.25rem;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 1rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.survivor-card .name .who {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.survivor-card .status {
+  font-size: 0.72rem;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.survivor-card .status.bad {
+  color: var(--danger);
+}
+
+.survivor-card .status.warn {
+  color: var(--warn);
+}
+
+.bars {
+  display: grid;
+  gap: 2px;
+  margin-top: 0.28rem;
 }
 
 .bar {
-  height: 8px;
-  background: #22282e;
+  height: 6px;
+  background: rgba(0, 0, 0, 0.4);
   overflow: hidden;
 }
 
@@ -205,82 +444,243 @@ button:hover {
   height: 100%;
   background: var(--safe);
   width: 100%;
+  transition: width 0.12s linear;
+}
+
+.bar.temp {
+  height: 3px;
 }
 
 .bar.temp > span {
-  background: #6aa8d8;
+  background: var(--temp);
+}
+
+.bar.shield {
+  height: 5px;
+}
+
+.bar.shield > span {
+  background: linear-gradient(90deg, #5eb8ff, #b8e4ff);
+  box-shadow: 0 0 6px rgba(110, 190, 255, 0.45);
+}
+
+.bar.overshield {
+  height: 3px;
+}
+
+.bar.overshield > span {
+  background: #e8f6ff;
 }
 
 .survivor-card.incap .bar > span {
   background: var(--danger);
 }
 
+.survivor-card.incap .bar.shield > span {
+  background: transparent;
+}
+
 .survivor-card .meta {
   color: var(--muted);
-  margin-top: 0.2rem;
-  font-size: 0.75rem;
+  margin-top: 0.15rem;
+  font-family: var(--font-num);
+  font-size: 0.72rem;
+  letter-spacing: 0.02em;
 }
 
 #ammo-panel {
   position: absolute;
-  right: 1rem;
-  bottom: 1rem;
+  right: var(--safe-pad-r);
+  bottom: var(--safe-pad-b);
   text-align: right;
-  background: color-mix(in srgb, var(--panel) 88%, transparent);
-  border: 1px solid #2a3238;
-  padding: 0.65rem 0.85rem;
-  min-width: 10rem;
+  background: var(--panel);
+  border: 1px solid var(--panel-edge);
+  padding: 0.65rem 0.8rem 0.7rem;
+  min-width: 12.5rem;
+  z-index: 2;
+}
+
+#ammo-panel .weapon-row {
+  display: flex;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 0.55rem;
 }
 
 #ammo-panel .weapon {
-  font-size: 1.05rem;
-  letter-spacing: 0.04em;
+  font-size: 1.15rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+#ammo-panel .reload-flag {
+  font-size: 0.78rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--warn);
+  animation: blink-reload 0.7s steps(1) infinite;
+}
+
+@keyframes blink-reload {
+  50% {
+    opacity: 0.25;
+  }
 }
 
 #ammo-panel .counts {
+  margin-top: 0.15rem;
+  font-family: var(--font-num);
+  line-height: 1;
+}
+
+#ammo-panel .mag {
+  font-size: 2.6rem;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+#ammo-panel .mag.low {
+  color: var(--danger);
+}
+
+#ammo-panel .reserve {
+  font-size: 1.15rem;
   color: var(--muted);
-  font-size: 0.9rem;
-  margin-top: 0.2rem;
+  margin-left: 0.2rem;
+}
+
+#ammo-panel .weapon-strip {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.3rem;
+  margin-top: 0.55rem;
+}
+
+#ammo-panel .wslot {
+  min-width: 1.65rem;
+  padding: 0.15rem 0.3rem 0.2rem;
+  border: 1px solid var(--panel-edge);
+  background: rgba(0, 0, 0, 0.28);
+  font-family: var(--font-num);
+  font-size: 0.72rem;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.15;
+}
+
+#ammo-panel .wslot.active {
+  border-color: var(--accent);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+#ammo-panel .wslot .key {
+  display: block;
+  font-size: 0.62rem;
+  color: var(--muted);
 }
 
 #ammo-panel .items {
-  margin-top: 0.45rem;
-  font-size: 0.78rem;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.3rem;
+  margin-top: 0.55rem;
+}
+
+#ammo-panel .item {
+  border: 1px solid var(--panel-edge);
+  background: rgba(0, 0, 0, 0.28);
+  padding: 0.25rem 0.2rem 0.3rem;
+  text-align: center;
+  min-width: 0;
+}
+
+#ammo-panel .item .key {
+  display: block;
+  font-family: var(--font-num);
+  font-size: 0.62rem;
   color: var(--muted);
+  letter-spacing: 0.04em;
+}
+
+#ammo-panel .item .qty {
+  display: block;
+  font-family: var(--font-num);
+  font-size: 1rem;
+  color: var(--ink);
+  line-height: 1.1;
+}
+
+#ammo-panel .item.empty .qty {
+  color: #5a6058;
+}
+
+#ammo-panel .item .lbl {
+  display: block;
+  font-size: 0.62rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 #prompt {
   position: absolute;
   left: 50%;
-  bottom: 5.5rem;
+  bottom: calc(var(--safe-pad-b) + 6.75rem);
   transform: translateX(-50%);
   color: var(--ink);
-  background: color-mix(in srgb, var(--panel) 80%, transparent);
-  padding: 0.35rem 0.8rem;
-  font-size: 0.9rem;
-  border: 1px solid #2a3238;
+  background: var(--panel);
+  padding: 0.4rem 0.85rem;
+  font-size: 1.05rem;
+  letter-spacing: 0.04em;
+  border: 1px solid var(--panel-edge);
   opacity: 0;
   transition: opacity 0.12s;
+  z-index: 2;
+  white-space: nowrap;
+  max-width: min(90vw, 28rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #prompt.show {
   opacity: 1;
 }
 
-#director-meter {
-  position: absolute;
-  top: 1rem;
-  right: 1rem;
-  width: 8rem;
-  height: 6px;
-  background: #22282e;
-  border: 1px solid #2a3238;
+#prompt kbd {
+  display: inline-block;
+  min-width: 1.2rem;
+  padding: 0.05rem 0.3rem;
+  margin-right: 0.25rem;
+  border: 1px solid #3a444c;
+  background: #1c2228;
+  font-family: var(--font-num);
+  font-size: 0.78rem;
 }
 
-#director-meter::after {
-  content: "";
-  display: block;
-  height: 100%;
-  width: var(--intensity, 0%);
-  background: linear-gradient(90deg, var(--safe), var(--accent), var(--danger));
+@media (max-width: 640px) {
+  #ammo-panel {
+    min-width: 0;
+    width: min(12rem, 48vw);
+    padding: 0.5rem 0.55rem;
+  }
+
+  #ammo-panel .mag {
+    font-size: 2rem;
+  }
+
+  #survivor-panel {
+    width: min(12.5rem, 48vw);
+  }
+
+  #prompt {
+    bottom: calc(var(--safe-pad-b) + 8.5rem);
+    font-size: 0.95rem;
+  }
 }

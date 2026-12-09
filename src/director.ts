@@ -5,18 +5,19 @@ import type { DirectorState, Infected, Level, Survivor } from "./types";
 
 export function createDirector(): DirectorState {
   return {
-    intensity: 0.15,
-    calmTimer: 8,
+    intensity: 0.2,
+    calmTimer: 6,
     buildTimer: 0,
     peakTimer: 0,
     phase: "calm",
     commonsAlive: 0,
-    specialCooldown: 12,
+    specialCooldown: 8,
     tankSpawned: false,
     finaleActive: false,
   };
 }
 
+/** Flood outbreak director — swarm waves, infection pods, carriers, pure form. */
 export function updateDirector(
   d: DirectorState,
   dt: number,
@@ -28,101 +29,159 @@ export function updateDirector(
   if (living.length === 0) return [];
 
   const avgX = living.reduce((a, s) => a + s.pos.x, 0) / living.length;
-  const nearFinale = avgX > 2300;
+  const nearFinale = avgX > level.endSaferoom.x - 420;
   if (nearFinale && !d.finaleActive) {
     d.finaleActive = true;
     d.phase = "peak";
-    d.peakTimer = 45;
+    d.peakTimer = 50;
     d.intensity = 1;
   }
 
-  d.commonsAlive = infected.filter((i) => i.kind === "common" && i.state !== "dead").length;
+  const combatAlive = infected.filter(
+    (i) => i.kind === "combat" && i.state !== "dead",
+  ).length;
+  const podsAlive = infected.filter(
+    (i) => i.kind === "infection" && i.state !== "dead" && i.state !== "exploded",
+  ).length;
+  d.commonsAlive = combatAlive + podsAlive;
   d.specialCooldown = Math.max(0, d.specialCooldown - dt);
 
-  // Intensity drifts with pressure
   const incapCount = living.filter((s) => s.state === "incap").length;
   const pinned = living.filter((s) => s.pinnedBy || s.smokedBy).length;
-  const pressure = incapCount * 0.2 + pinned * 0.25 + Math.min(1, d.commonsAlive / 20) * 0.3;
+  const infectedHosts = living.filter((s) => s.infection > 30).length;
+  const pressure =
+    incapCount * 0.2 +
+    pinned * 0.25 +
+    infectedHosts * 0.15 +
+    Math.min(1, d.commonsAlive / 24) * 0.3;
 
   switch (d.phase) {
     case "calm":
       d.calmTimer -= dt;
-      d.intensity = Math.max(0.05, d.intensity - dt * 0.02);
-      if (d.calmTimer <= 0 || pressure > 0.4) {
+      d.intensity = Math.max(0.08, d.intensity - dt * 0.015);
+      if (d.calmTimer <= 0 || pressure > 0.35) {
         d.phase = "build";
-        d.buildTimer = randRange(12, 22);
+        d.buildTimer = randRange(10, 18);
       }
       break;
     case "build":
       d.buildTimer -= dt;
-      d.intensity = Math.min(0.85, d.intensity + dt * 0.04 + pressure * dt * 0.05);
+      d.intensity = Math.min(0.9, d.intensity + dt * 0.05 + pressure * dt * 0.06);
       if (d.buildTimer <= 0) {
         d.phase = "peak";
-        d.peakTimer = randRange(10, 18);
+        d.peakTimer = randRange(12, 20);
       }
       break;
     case "peak":
       d.peakTimer -= dt;
-      d.intensity = Math.min(1, d.intensity + dt * 0.02);
+      d.intensity = Math.min(1, d.intensity + dt * 0.025);
       if (d.peakTimer <= 0 && !d.finaleActive) {
         d.phase = "relax";
-        d.calmTimer = randRange(10, 18);
+        d.calmTimer = randRange(8, 14);
       }
       break;
     case "relax":
       d.calmTimer -= dt;
-      d.intensity = Math.max(0.1, d.intensity - dt * 0.06);
+      d.intensity = Math.max(0.12, d.intensity - dt * 0.05);
       if (d.calmTimer <= 0) {
         d.phase = "calm";
-        d.calmTimer = randRange(6, 12);
+        d.calmTimer = randRange(5, 10);
       }
       break;
   }
 
+  const spawned: Infected[] = [];
+
   if (d.finaleActive) {
-    d.intensity = Math.max(0.7, d.intensity);
+    d.intensity = Math.max(0.75, d.intensity);
     if (!d.tankSpawned) {
       d.tankSpawned = true;
       const spawn = pickSpawnAwayFromSurvivors(level, living, 280);
-      if (spawn) return [createInfected("tank", spawn)];
+      if (spawn) spawned.push(createInfected("pure", spawn));
     }
   }
 
-  const spawned: Infected[] = [];
-  const maxCommons = d.finaleActive ? 28 : Math.floor(6 + d.intensity * 18);
-  if (d.commonsAlive < maxCommons && (d.phase === "build" || d.phase === "peak" || d.finaleActive)) {
-    const burst = d.phase === "peak" || d.finaleActive ? randInt(2, 5) : 1;
+  // Combat-form swarm cap
+  const maxCombat = d.finaleActive ? 32 : Math.floor(8 + d.intensity * 22);
+  if (
+    combatAlive < maxCombat &&
+    (d.phase === "build" || d.phase === "peak" || d.finaleActive)
+  ) {
+    const burst = d.phase === "peak" || d.finaleActive ? randInt(3, 6) : randInt(1, 2);
     for (let i = 0; i < burst; i++) {
-      if (d.commonsAlive + spawned.length >= maxCommons) break;
-      const spawn = pickSpawnAwayFromSurvivors(level, living, 220);
-      if (spawn) spawned.push(createInfected("common", spawn));
-    }
-  }
-
-  // Wandering commons in calm
-  if (d.phase === "calm" && d.commonsAlive < 4 && chance(0.15 * dt)) {
-    const spawn = pickSpawnAwayFromSurvivors(level, living, 300);
-    if (spawn) spawned.push(createInfected("common", spawn));
-  }
-
-  if (d.specialCooldown <= 0 && d.intensity > 0.35 && !d.finaleActive) {
-    const kinds = ["hunter", "smoker", "boomer"] as const;
-    const kind = kinds[randInt(0, kinds.length - 1)]!;
-    const existing = infected.filter((i) => i.kind === kind && i.state !== "dead").length;
-    if (existing < 1) {
-      const spawn = pickSpawnAwayFromSurvivors(level, living, 260);
+      if (combatAlive + spawned.filter((x) => x.kind === "combat").length >= maxCombat)
+        break;
+      const spawn = pickSpawnAwayFromSurvivors(level, living, 200);
       if (spawn) {
-        spawned.push(createInfected(kind, spawn));
-        d.specialCooldown = randRange(14, 28) - d.intensity * 6;
+        const c = createInfected("combat", spawn);
+        c.alerted = d.phase !== "calm";
+        spawned.push(c);
       }
     }
-  } else if (d.finaleActive && d.specialCooldown <= 0) {
-    const kinds = ["hunter", "smoker", "boomer"] as const;
-    const kind = kinds[randInt(0, kinds.length - 1)]!;
-    const spawn = pickSpawnAwayFromSurvivors(level, living, 240);
+  }
+
+  // Infection-form pod showers
+  const maxPods = d.finaleActive ? 16 : Math.floor(3 + d.intensity * 10);
+  if (
+    podsAlive < maxPods &&
+    (d.phase === "build" || d.phase === "peak" || d.finaleActive) &&
+    chance(d.phase === "peak" ? 0.55 : 0.25)
+  ) {
+    const n = d.phase === "peak" || d.finaleActive ? randInt(2, 4) : 1;
+    for (let i = 0; i < n; i++) {
+      if (podsAlive + spawned.filter((x) => x.kind === "infection").length >= maxPods)
+        break;
+      const spawn = pickSpawnAwayFromSurvivors(level, living, 180);
+      if (spawn) {
+        const pod = createInfected("infection", spawn);
+        pod.alerted = true;
+        spawned.push(pod);
+      }
+    }
+  }
+
+  // Ambient Flood in calm
+  if (d.phase === "calm" && combatAlive < 5 && chance(0.2 * dt)) {
+    const spawn = pickSpawnAwayFromSurvivors(level, living, 280);
+    if (spawn) spawned.push(createInfected("combat", spawn));
+  }
+  if (d.phase === "calm" && podsAlive < 2 && chance(0.12 * dt)) {
+    const spawn = pickSpawnAwayFromSurvivors(level, living, 260);
     if (spawn) {
-      spawned.push(createInfected(kind, spawn));
-      d.specialCooldown = randRange(8, 14);
+      const pod = createInfected("infection", spawn);
+      pod.alerted = true;
+      spawned.push(pod);
+    }
+  }
+
+  // Specials: carrier / whip (and stalker packs already covered by pods)
+  if (d.specialCooldown <= 0 && d.intensity > 0.3) {
+    const roll = Math.random();
+    const kind =
+      roll < 0.28
+        ? "carrier"
+        : roll < 0.48
+          ? "stalker"
+          : roll < 0.68
+            ? "whip"
+            : roll < 0.85
+              ? "ranged"
+              : "infection";
+    const existing = infected.filter(
+      (i) => i.kind === kind && i.state !== "dead" && i.state !== "exploded",
+    ).length;
+    const cap =
+      kind === "infection" ? 5 : kind === "carrier" ? 2 : kind === "stalker" ? 2 : 1;
+    if (existing < cap) {
+      const spawn = pickSpawnAwayFromSurvivors(level, living, 240);
+      if (spawn) {
+        const s = createInfected(kind, spawn);
+        s.alerted = true;
+        spawned.push(s);
+        d.specialCooldown = d.finaleActive
+          ? randRange(6, 11)
+          : randRange(10, 20) - d.intensity * 5;
+      }
     }
   }
 
@@ -146,7 +205,6 @@ function pickSpawnAwayFromSurvivors(
       return dx * dx + dy * dy < minDist * minDist;
     });
     if (tooClose) continue;
-    // Prefer spawns without LOS to player when possible
     const player = survivors.find((s) => s.isPlayer);
     if (player && losClear(pos, player.pos, walls) && attempt < 12) continue;
     return pos;

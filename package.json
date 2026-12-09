@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "verify": "npm run build",
+    "start": "vite --host 127.0.0.1 --port 5173"
   },
   "devDependencies": {
     "@types/three": "^0.187.0",

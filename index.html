@@ -4,25 +4,30 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/assets/icon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Zombied — L4D Mechanics Prototype (3D FPS)</title>
+    <title>Zombied — Outskirts (3D FPS)</title>
   </head>
   <body>
     <div id="app">
       <canvas id="game"></canvas>
-      <div id="crosshair" class="hidden"></div>
+      <div id="crosshair" class="hidden" aria-hidden="true">
+        <span class="ch ch-h"></span>
+        <span class="ch ch-v"></span>
+        <span class="ch-dot"></span>
+        <span id="hit-marker" aria-hidden="true"></span>
+      </div>
       <div id="overlay">
         <div id="title-screen" class="panel">
           <h1>ZOMBIED</h1>
-          <p class="tagline">3D first-person L4D mechanics · placeholder art</p>
+          <p class="tagline">Outskirts · Flood outbreak · courtyard → Hotel Zanzibar → beach → tunnel</p>
           <ul class="controls">
-            <li><kbd>WASD</kbd> Move · <kbd>Mouse</kbd> Look</li>
-            <li><kbd>LMB</kbd> Shoot · <kbd>R</kbd> Reload · <kbd>F</kbd> Shove</li>
+            <li><kbd>WASD</kbd> Move · <kbd>Shift</kbd> Sprint · <kbd>Space</kbd> Jump</li>
+            <li><kbd>Mouse</kbd> Look · <kbd>LMB</kbd> Shoot · <kbd>R</kbd> Reload · <kbd>F</kbd> Melee</li>
             <li><kbd>E</kbd> Use / Revive · <kbd>1–4</kbd> Weapons</li>
-            <li><kbd>Q</kbd> Medkit · <kbd>G</kbd> Pills</li>
-            <li><kbd>C</kbd> Pipe · <kbd>V</kbd> Molotov · <kbd>Space</kbd> Call help</li>
+            <li><kbd>Q</kbd> Medkit · <kbd>G</kbd> Pills · <kbd>T</kbd> Call help</li>
+            <li><kbd>C</kbd> Pipe · <kbd>V</kbd> Molotov</li>
             <li><kbd>Esc</kbd> Release mouse</li>
           </ul>
-          <button id="start-btn" type="button">Start Campaign (click to lock mouse)</button>
+          <button id="start-btn" type="button">Drop into Outskirts (click to lock mouse)</button>
         </div>
         <div id="end-screen" class="panel hidden">
           <h2 id="end-title">Survivors Win</h2>
@@ -31,11 +36,18 @@
         </div>
       </div>
       <div id="hud" class="hidden">
-        <div id="click-lock" class="hidden">Click game to capture mouse</div>
-        <div id="survivor-panel"></div>
-        <div id="ammo-panel"></div>
-        <div id="prompt"></div>
-        <div id="director-meter" title="Director intensity"></div>
+        <div id="hurt-vignette" aria-hidden="true"></div>
+        <div id="click-lock" class="hidden">Click to capture mouse</div>
+        <div id="pressure" title="Director pressure">
+          <div class="pressure-label">
+            <span id="pressure-phase">CALM</span>
+            <span>PRESSURE</span>
+          </div>
+          <div id="director-meter"></div>
+        </div>
+        <div id="survivor-panel" aria-label="Squad status"></div>
+        <div id="ammo-panel" aria-label="Weapon and inventory"></div>
+        <div id="prompt" role="status"></div>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

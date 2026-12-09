@@ -2,23 +2,92 @@ import {
   angleTo,
   chance,
   dist,
+  dot,
   norm,
   randRange,
   sub,
   v,
+  type Vec2,
 } from "./math";
-import { losClear, resolveCircleWalls } from "./map";
+import { losClear, resolveCircleWalls, separateSurvivors } from "./map";
 import {
+  addInfection,
   damageSurvivor,
   explodeBoomer,
   releasePin,
   releaseTongue,
   tryFire,
+  tryFloodConvert,
   type CombatFx,
 } from "./combat";
 import type { Infected, Level, Rect, Survivor } from "./types";
 import { WEAPONS } from "./weapons";
 
+/** Player look direction in map XZ (pos.y = world Z). Matches FPS forward. */
+function playerForward(player: Survivor): Vec2 {
+  return {
+    x: -Math.sin(player.facing),
+    y: -Math.cos(player.facing),
+  };
+}
+
+function playerRight(forward: Vec2): Vec2 {
+  return { x: -forward.y, y: forward.x };
+}
+
+/** True if bot sits in the player's forward aim cone (blocking shots). */
+function blocksPlayerAim(
+  player: Survivor,
+  bot: Survivor,
+  maxDist = 240,
+  halfAngleCos = 0.78, // ~38° half-angle
+): boolean {
+  if (player.state === "dead" || player.state === "incap") return false;
+  const to = sub(bot.pos, player.pos);
+  const d = Math.hypot(to.x, to.y);
+  if (d < bot.radius + player.radius + 4 || d > maxDist) return false;
+  return dot(playerForward(player), norm(to)) >= halfAngleCos;
+}
+
+/**
+ * Flank / rear hold points relative to player facing.
+ * along < 0 = behind, side = left/right.
+ */
+const FOLLOW_SLOTS: { along: number; side: number }[] = [
+  { along: -28, side: -58 },
+  { along: -28, side: 58 },
+  { along: -62, side: 0 },
+];
+
+function followSlotPoint(player: Survivor, slot: number): Vec2 {
+  const f = playerForward(player);
+  const r = playerRight(f);
+  const s = FOLLOW_SLOTS[slot] ?? FOLLOW_SLOTS[2]!;
+  return {
+    x: player.pos.x + f.x * s.along + r.x * s.side,
+    y: player.pos.y + f.y * s.along + r.y * s.side,
+  };
+}
+
+/** Strafe clear of the crosshair: move sideways + slightly back. */
+function clearAimPoint(player: Survivor, bot: Survivor, slot: number): Vec2 {
+  const f = playerForward(player);
+  const r = playerRight(f);
+  const to = sub(bot.pos, player.pos);
+  const sideDot = dot(to, r);
+  const prefer =
+    Math.abs(sideDot) < 12 ? (slot === 1 ? 1 : -1) : sideDot >= 0 ? 1 : -1;
+  return {
+    x: bot.pos.x + r.x * prefer * 100 - f.x * 40,
+    y: bot.pos.y + r.y * prefer * 100 - f.y * 40,
+  };
+}
+
+/**
+ * Flood AI: hive-mind alert, swarm pile-on, infection leaps,
+ * carrier pod bursts, whip forms, pure-form smash.
+ * Returns newly spawned Flood (pods / converts).
+ */
 export function updateInfectedAi(
   infected: Infected[],
   survivors: Survivor[],
@@ -26,15 +95,27 @@ export function updateInfectedAi(
   walls: Rect[],
   dt: number,
   fx: CombatFx,
-): void {
+): Infected[] {
   const living = survivors.filter((s) => s.state !== "dead");
+  const born: Infected[] = [];
+
+  // Hive mind — one alerted Flood wakes neighbors
+  for (const inf of infected) {
+    if (inf.state === "dead" || inf.state === "exploded") continue;
+    if (!inf.alerted) continue;
+    for (const other of infected) {
+      if (other.id === inf.id || other.alerted) continue;
+      if (other.state === "dead" || other.state === "exploded") continue;
+      if (dist(inf.pos, other.pos) < 420) other.alerted = true;
+    }
+  }
 
   for (const inf of infected) {
     if (inf.state === "dead" || inf.state === "exploded") continue;
     inf.attackCooldown = Math.max(0, inf.attackCooldown - dt);
     inf.specialTimer = Math.max(0, inf.specialTimer - dt);
 
-    // Maintain pins / tongues
+    // Infection form latched onto a host — flood biomass into them
     if (inf.state === "pinning" && inf.targetId) {
       const victim = living.find((s) => s.id === inf.targetId);
       if (!victim || victim.state === "dead") {
@@ -42,10 +123,21 @@ export function updateInfectedAi(
         continue;
       }
       inf.pos.x = victim.pos.x;
-      inf.pos.y = victim.pos.y - 8;
+      inf.pos.y = victim.pos.y - 6;
       if (inf.attackCooldown <= 0) {
-        damageSurvivor(victim, inf.kind === "tank" ? 24 : 10, fx, "pin");
-        inf.attackCooldown = 0.55;
+        if (inf.kind === "infection") {
+          addInfection(victim, 14, fx);
+          damageSurvivor(victim, 3, fx, "infect");
+          const converted = tryFloodConvert(victim, fx);
+          if (converted) {
+            born.push(converted);
+            inf.state = "dead";
+            continue;
+          }
+        } else {
+          damageSurvivor(victim, inf.kind === "pure" ? 24 : 10, fx, "pin");
+        }
+        inf.attackCooldown = inf.kind === "infection" ? 0.35 : 0.55;
       }
       continue;
     }
@@ -56,10 +148,9 @@ export function updateInfectedAi(
         releaseTongue(inf, survivors);
         continue;
       }
-      // Drag toward smoker
       const dir = norm(sub(inf.pos, victim.pos));
-      victim.pos.x += dir.x * 55 * dt;
-      victim.pos.y += dir.y * 55 * dt;
+      victim.pos.x += dir.x * 60 * dt;
+      victim.pos.y += dir.y * 60 * dt;
       const resolved = resolveCircleWalls(
         victim.pos.x,
         victim.pos.y,
@@ -70,12 +161,13 @@ export function updateInfectedAi(
       victim.pos.y = resolved.y;
       inf.tongueLength = dist(inf.pos, victim.pos);
       if (inf.attackCooldown <= 0) {
-        damageSurvivor(victim, 6, fx, "tongue");
-        inf.attackCooldown = 0.7;
+        addInfection(victim, 4, fx);
+        damageSurvivor(victim, 5, fx, "whip");
+        inf.attackCooldown = 0.65;
       }
       if (inf.tongueLength < 40) {
-        // Close enough — claw
-        damageSurvivor(victim, 8, fx, "smoker-melee");
+        damageSurvivor(victim, 8, fx, "whip-melee");
+        addInfection(victim, 8, fx);
         releaseTongue(inf, survivors);
       }
       continue;
@@ -90,36 +182,45 @@ export function updateInfectedAi(
       for (const s of living) {
         if (s.state !== "alive") continue;
         if (s.pinnedBy || s.smokedBy) continue;
-        if (dist(inf.pos, s.pos) < inf.radius + s.radius + 4) {
+        if (dist(inf.pos, s.pos) < inf.radius + s.radius + 6) {
           inf.state = "pinning";
           inf.targetId = s.id;
           s.pinnedBy = inf.id;
-          damageSurvivor(s, 12, fx, "pounce");
+          if (inf.kind === "infection") {
+            addInfection(s, 18, fx);
+            damageSurvivor(s, 4, fx, "leap");
+          } else {
+            // stalker / other pounce
+            damageSurvivor(s, 14, fx, "pounce");
+            addInfection(s, 5, fx);
+          }
           break;
         }
       }
       inf.specialTimer -= dt;
       if (inf.specialTimer <= 0 && inf.state === "pounce") {
         inf.state = "chase";
-        inf.specialTimer = 2.5;
+        inf.specialTimer = inf.kind === "infection" ? 1.2 : 2.5;
         inf.vel = v();
       }
       continue;
     }
 
-    // Acquire target
+    // Acquire target — spore-marked hosts are highest priority
     let target: Survivor | null = null;
     let best = Infinity;
     for (const s of living) {
       const d = dist(inf.pos, s.pos);
       const visible = losClear(inf.pos, s.pos, walls);
-      const bilePriority = s.bileTimer > 0 ? 0.55 : 1;
-      const score = d * bilePriority;
+      const spore = s.bileTimer > 0 ? 0.45 : 1;
+      const infecting = s.infection > 40 ? 0.7 : 1;
+      const score = d * spore * infecting;
       const hear =
         inf.alerted ||
         s.bileTimer > 0 ||
-        d < (inf.kind === "common" ? 220 : 360) ||
-        (visible && d < 700);
+        s.infection > 20 ||
+        d < (inf.kind === "infection" ? 280 : inf.kind === "combat" ? 260 : 380) ||
+        (visible && d < 780);
       if (!hear) continue;
       if (score < best) {
         best = score;
@@ -138,48 +239,99 @@ export function updateInfectedAi(
     const d = dist(inf.pos, target.pos);
     const visible = losClear(inf.pos, target.pos, walls);
 
-    if (inf.kind === "hunter" && inf.specialTimer <= 0 && visible && d > 80 && d < 320) {
+    // Infection form — leap onto host
+    if (
+      inf.kind === "infection" &&
+      inf.specialTimer <= 0 &&
+      visible &&
+      d > 50 &&
+      d < 360
+    ) {
       const dir = norm(sub(target.pos, inf.pos));
       inf.state = "pounce";
-      inf.vel = { x: dir.x * 420, y: dir.y * 420 };
-      inf.specialTimer = 0.85;
+      inf.vel = { x: dir.x * 480, y: dir.y * 480 };
+      inf.specialTimer = 0.7;
       continue;
     }
 
-    if (inf.kind === "smoker" && inf.specialTimer <= 0 && visible && d > 90 && d < 380) {
+    // Stalker — aggressive pounce pin (not infection convert)
+    if (
+      inf.kind === "stalker" &&
+      inf.specialTimer <= 0 &&
+      visible &&
+      d > 70 &&
+      d < 340
+    ) {
+      const dir = norm(sub(target.pos, inf.pos));
+      inf.state = "pounce";
+      inf.vel = { x: dir.x * 440, y: dir.y * 440 };
+      inf.specialTimer = 0.8;
+      continue;
+    }
+
+    // Whip form — tendril grab
+    if (
+      inf.kind === "whip" &&
+      inf.specialTimer <= 0 &&
+      visible &&
+      d > 90 &&
+      d < 400
+    ) {
       if (target.state === "alive" && !target.pinnedBy && !target.smokedBy) {
         inf.state = "tongue";
         inf.targetId = target.id;
         target.smokedBy = inf.id;
         inf.tongueOrigin = { ...inf.pos };
         inf.tongueLength = d;
-        inf.specialTimer = 8;
+        inf.specialTimer = 9;
         continue;
       }
     }
 
-    if (inf.kind === "boomer" && d < 55 && visible) {
-      explodeBoomer(inf, survivors, fx);
+    // Ranged pure — spine volley (keep distance)
+    if (inf.kind === "ranged" && visible && inf.specialTimer <= 0 && d > 80 && d < 420) {
+      fireFloodSpines(inf, target, walls, fx);
+      inf.specialTimer = 1.4;
+      // Strafe while shooting
+      const away = norm(sub(inf.pos, target.pos));
+      inf.pos.x += away.x * 40 * dt;
+      inf.pos.y += away.y * 40 * dt;
+      const resolvedR = resolveCircleWalls(inf.pos.x, inf.pos.y, inf.radius, walls);
+      inf.pos.x = resolvedR.x;
+      inf.pos.y = resolvedR.y;
+      inf.state = "attack";
       continue;
     }
 
-    // Move toward target
+    // Carrier — rush in and burst near a cluster / marked host
+    if (inf.kind === "carrier" && visible && d < 70) {
+      born.push(...explodeBoomer(inf, survivors, fx));
+      continue;
+    }
+
+    // Move toward target — Flood packs tight (weak separation)
+    const packBonus =
+      inf.kind === "combat" || inf.kind === "infection"
+        ? 1.15 + Math.min(0.35, countNearbyFlood(infected, inf, 140) * 0.06)
+        : 1;
+    const sporeBoost = target.bileTimer > 0 ? 1.3 : 1;
     const speedMult =
-      inf.kind === "tank" ? 1 : target.bileTimer > 0 ? 1.25 : 1;
+      (inf.kind === "pure" ? 1 : sporeBoost) * packBonus;
     const desired = norm(sub(target.pos, inf.pos));
-    // Simple separation
     let sepX = 0;
     let sepY = 0;
+    // Infection forms / combat forms barely separate — swarm pile-on
+    const sepScale = inf.kind === "infection" || inf.kind === "combat" ? 0.15 : 0.55;
     for (const other of infected) {
       if (other.id === inf.id || other.state === "dead") continue;
       const dd = dist(inf.pos, other.pos);
-      if (dd > 0 && dd < inf.radius + other.radius + 6) {
+      if (dd > 0 && dd < inf.radius + other.radius + 4) {
         sepX += (inf.pos.x - other.pos.x) / dd;
         sepY += (inf.pos.y - other.pos.y) / dd;
       }
     }
-    const mx = desired.x + sepX * 0.6;
-    const my = desired.y + sepY * 0.6;
+    const mx = desired.x + sepX * sepScale;
+    const my = desired.y + sepY * sepScale;
     const mlen = Math.hypot(mx, my) || 1;
     inf.vel.x = (mx / mlen) * inf.speed * speedMult;
     inf.vel.y = (my / mlen) * inf.speed * speedMult;
@@ -190,23 +342,85 @@ export function updateInfectedAi(
     inf.pos.y = resolved.y;
     inf.state = "chase";
 
-    // Melee
-    const meleeRange = inf.kind === "tank" ? 42 : 28;
+    // Melee — combat forms infect on hit
+    const meleeRange =
+      inf.kind === "pure" ? 46 : inf.kind === "infection" ? 22 : 30;
     if (d < meleeRange + target.radius && inf.attackCooldown <= 0) {
-      if (target.pinnedBy || target.smokedBy) {
-        // still hit
-      }
-      const dmg =
-        inf.kind === "tank" ? 28 : inf.kind === "common" ? 5 : 12;
-      damageSurvivor(target, dmg, fx, "melee");
-      inf.attackCooldown = inf.kind === "tank" ? 0.9 : 0.7;
-      if (inf.kind === "tank" && chance(0.35) && target.state === "alive") {
-        const knock = norm(sub(target.pos, inf.pos));
-        target.pos.x += knock.x * 50;
-        target.pos.y += knock.y * 50;
+      if (inf.kind === "infection") {
+        addInfection(target, 10, fx);
+        damageSurvivor(target, 2, fx, "pod");
+        const converted = tryFloodConvert(target, fx);
+        if (converted) born.push(converted);
+        inf.attackCooldown = 0.4;
+      } else if (inf.kind === "combat") {
+        damageSurvivor(target, 6, fx, "combat");
+        addInfection(target, 3, fx);
+        inf.attackCooldown = 0.55;
+      } else if (inf.kind === "stalker") {
+        damageSurvivor(target, 11, fx, "stalker");
+        addInfection(target, 4, fx);
+        inf.attackCooldown = 0.5;
+      } else if (inf.kind === "ranged") {
+        damageSurvivor(target, 9, fx, "ranged-melee");
+        inf.attackCooldown = 0.75;
+      } else if (inf.kind === "pure") {
+        damageSurvivor(target, 32, fx, "pure");
+        addInfection(target, 6, fx);
+        inf.attackCooldown = 0.85;
+        if (chance(0.4) && target.state === "alive") {
+          const knock = norm(sub(target.pos, inf.pos));
+          target.pos.x += knock.x * 58;
+          target.pos.y += knock.y * 58;
+        }
+      } else {
+        damageSurvivor(target, 12, fx, "melee");
+        addInfection(target, 2, fx);
+        inf.attackCooldown = 0.7;
       }
     }
   }
+
+  // Passive infection tick + conversion check
+  for (const s of survivors) {
+    if (s.state === "dead") continue;
+    if (s.infection >= 100) {
+      const converted = tryFloodConvert(s, fx);
+      if (converted) born.push(converted);
+    }
+  }
+
+  return born;
+}
+
+function fireFloodSpines(
+  inf: Infected,
+  target: Survivor,
+  walls: Rect[],
+  fx: CombatFx,
+): void {
+  if (!losClear(inf.pos, target.pos, walls)) return;
+  const origin = { x: inf.pos.x, y: 36, z: inf.pos.y };
+  const to = {
+    x: target.pos.x,
+    y: 40,
+    z: target.pos.y,
+  };
+  fx.traces.push({ from: origin, to, life: 0.08 });
+  damageSurvivor(target, 8, fx, "spine");
+  addInfection(target, 2, fx);
+}
+
+function countNearbyFlood(
+  infected: Infected[],
+  self: Infected,
+  radius: number,
+): number {
+  let n = 0;
+  for (const o of infected) {
+    if (o.id === self.id || o.state === "dead" || o.state === "exploded") continue;
+    if (dist(self.pos, o.pos) < radius) n++;
+  }
+  return n;
 }
 
 function wander(inf: Infected, walls: Rect[], dt: number): void {
@@ -232,7 +446,7 @@ export function updateSurvivorBots(
   survivors: Survivor[],
   infected: Infected[],
   walls: Rect[],
-  level: Level,
+  _level: Level,
   dt: number,
   fx: CombatFx,
   playerCalledHelp: boolean,
@@ -241,18 +455,19 @@ export function updateSurvivorBots(
   const livingInf = infected.filter(
     (i) => i.state !== "dead" && i.state !== "exploded",
   );
+  const botSlots = survivors.filter((s) => !s.isPlayer);
 
   for (const bot of survivors) {
     if (bot.isPlayer) continue;
     if (bot.state === "dead") continue;
 
-    // Incap: wait for revive
     if (bot.state === "incap") continue;
 
     if (bot.pinnedBy || bot.smokedBy) continue;
     if (bot.healTimer > 0) continue;
 
-    // Help pinned / smoked teammates first
+    const slot = Math.max(0, botSlots.findIndex((b) => b.id === bot.id));
+
     const needHelp = survivors.find(
       (s) =>
         s.id !== bot.id &&
@@ -262,8 +477,8 @@ export function updateSurvivorBots(
 
     let moveTarget = player?.pos ?? bot.pos;
     let shootTarget: { x: number; y: number } | null = null;
+    let clearingAim = false;
 
-    // Engage nearest threat
     let nearest: Infected | null = null;
     let nearestD = 420;
     for (const inf of livingInf) {
@@ -275,11 +490,19 @@ export function updateSurvivorBots(
     }
 
     if (needHelp && (playerCalledHelp || dist(bot.pos, needHelp.pos) < 500)) {
-      moveTarget = needHelp.pos;
+      if (player && player.state !== "dead") {
+        const flank = followSlotPoint(player, slot);
+        const toHelp = norm(sub(needHelp.pos, flank));
+        moveTarget = {
+          x: needHelp.pos.x - toHelp.x * 36 + (flank.x - player.pos.x) * 0.15,
+          y: needHelp.pos.y - toHelp.y * 36 + (flank.y - player.pos.y) * 0.15,
+        };
+      } else {
+        moveTarget = { ...needHelp.pos };
+      }
       if (needHelp.state === "incap" && dist(bot.pos, needHelp.pos) < 45) {
         needHelp.beingRevivedBy = bot.id;
       }
-      // Shoot the pin/smoke source
       if (needHelp.pinnedBy) {
         const hunter = livingInf.find((i) => i.id === needHelp.pinnedBy);
         if (hunter) shootTarget = hunter.pos;
@@ -289,33 +512,85 @@ export function updateSurvivorBots(
       }
     } else if (nearest) {
       shootTarget = nearest.pos;
+      // Prioritize shooting infection forms latched on allies / carriers
       if (nearestD < 90) {
-        // Back up
         const away = norm(sub(bot.pos, nearest.pos));
-        moveTarget = {
-          x: bot.pos.x + away.x * 80,
-          y: bot.pos.y + away.y * 80,
-        };
+        if (player && player.state !== "dead") {
+          const r = playerRight(playerForward(player));
+          const side = slot === 1 ? 1 : -1;
+          moveTarget = {
+            x: bot.pos.x + away.x * 50 + r.x * side * 55,
+            y: bot.pos.y + away.y * 50 + r.y * side * 55,
+          };
+        } else {
+          moveTarget = {
+            x: bot.pos.x + away.x * 80,
+            y: bot.pos.y + away.y * 80,
+          };
+        }
       } else if (nearestD > 200) {
-        moveTarget = nearest.pos;
+        if (player && player.state !== "dead") {
+          const f = playerForward(player);
+          const r = playerRight(f);
+          const side = slot === 1 ? 1 : slot === 0 ? -1 : 0;
+          moveTarget = {
+            x: nearest.pos.x + r.x * side * 70 - f.x * 40,
+            y: nearest.pos.y + r.y * side * 70 - f.y * 40,
+          };
+        } else {
+          moveTarget = { ...nearest.pos };
+        }
       } else if (player && player.state !== "dead") {
-        moveTarget = player.pos;
+        moveTarget = followSlotPoint(player, slot);
       }
     } else if (player && player.state !== "dead") {
-      // Follow player, stay ahead toward end saferoom a bit
-      const ahead = level.endSaferoom.x > player.pos.x ? 40 : -20;
-      moveTarget = { x: player.pos.x + ahead, y: player.pos.y };
-      if (dist(bot.pos, player.pos) < 70) moveTarget = bot.pos;
+      moveTarget = followSlotPoint(player, slot);
+      if (dist(bot.pos, moveTarget) < 22) moveTarget = bot.pos;
     }
 
-    // Movement
+    const revivingClose =
+      needHelp &&
+      needHelp.state === "incap" &&
+      needHelp.beingRevivedBy === bot.id &&
+      dist(bot.pos, needHelp.pos) < 50;
+    if (
+      player &&
+      player.state === "alive" &&
+      !revivingClose &&
+      blocksPlayerAim(player, bot)
+    ) {
+      moveTarget = clearAimPoint(player, bot, slot);
+      clearingAim = true;
+    }
+
+    let sepX = 0;
+    let sepY = 0;
+    for (const other of survivors) {
+      if (other.id === bot.id || other.state === "dead") continue;
+      const dd = dist(bot.pos, other.pos);
+      const minD = bot.radius + other.radius + 10;
+      if (dd > 0 && dd < minD) {
+        sepX += (bot.pos.x - other.pos.x) / dd;
+        sepY += (bot.pos.y - other.pos.y) / dd;
+      }
+    }
+
+    if (player && clearingAim) {
+      const clear = norm(sub(moveTarget, bot.pos));
+      sepX += clear.x * 1.4;
+      sepY += clear.y * 1.4;
+    }
+
     const to = sub(moveTarget, bot.pos);
     const dMove = Math.hypot(to.x, to.y);
-    if (dMove > 8) {
-      const dir = norm(to);
-      const speed = 145;
-      bot.pos.x += dir.x * speed * dt;
-      bot.pos.y += dir.y * speed * dt;
+    if (dMove > 8 || sepX || sepY) {
+      const desired = dMove > 8 ? norm(to) : { x: 0, y: 0 };
+      const mx = desired.x + sepX * 0.85;
+      const my = desired.y + sepY * 0.85;
+      const mlen = Math.hypot(mx, my) || 1;
+      const speed = clearingAim ? 175 : 145;
+      bot.pos.x += (mx / mlen) * speed * dt;
+      bot.pos.y += (my / mlen) * speed * dt;
     }
     const resolved = resolveCircleWalls(bot.pos.x, bot.pos.y, bot.radius, walls);
     bot.pos.x = resolved.x;
@@ -335,10 +610,11 @@ export function updateSurvivorBots(
       bot.facing = angleTo(bot.pos, player.pos);
     }
 
-    // Auto pills if low
     if (bot.hp + bot.tempHp < 40 && bot.pills > 0 && chance(0.4 * dt)) {
       bot.pills -= 1;
       bot.tempHp = Math.min(50, bot.tempHp + 50);
     }
   }
+
+  separateSurvivors(survivors, walls);
 }

@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# Unix entry: zombied [start|stop|restart|config|uninstall|update|verify|help]
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CMD="${1:-start}"
+shift || true
+PORT="${ZOMBIED_PORT:-5173}"
+HOST="${ZOMBIED_HOST:-127.0.0.1}"
+URL="http://${HOST}:${PORT}/"
+
+stage() {
+  local name="$1"; shift
+  local start end
+  start=$(date +%s%3N 2>/dev/null || python3 -c 'import time;print(int(time.time()*1000))')
+  printf '[%-12s] ' "$name"
+  if "$@"; then
+    end=$(date +%s%3N 2>/dev/null || python3 -c 'import time;print(int(time.time()*1000))')
+    echo "ok   ($((end-start))ms)"
+  else
+    end=$(date +%s%3N 2>/dev/null || python3 -c 'import time;print(int(time.time()*1000))')
+    echo "FAIL ($((end-start))ms)"
+    echo "Fix the error above, then run zombied again."
+    exit 1
+  fi
+}
+
+need_node() {
+  command -v node >/dev/null && command -v npm >/dev/null
+}
+
+ensure_deps() {
+  [[ -d "$ROOT/node_modules/three" ]] || (cd "$ROOT" && npm install --no-fund --no-audit)
+}
+
+maybe_update() {
+  [[ "${ZOMBIED_NO_UPDATE:-}" == "1" ]] && return 0
+  for a in "$@"; do [[ "$a" == "--no-update" || "$a" == "--skip-checks" ]] && return 0; done
+  [[ -d "$ROOT/.git" ]] || return 0
+  cd "$ROOT"
+  branch=$(git rev-parse --abbrev-ref HEAD)
+  [[ "$branch" == "main" || "$branch" == "master" ]] || return 0
+  [[ -z "$(git status --porcelain)" ]] || return 0
+  git fetch --quiet origin "$branch" || return 0
+  local_h=$(git rev-parse HEAD)
+  remote_h=$(git rev-parse "origin/$branch" 2>/dev/null || true)
+  [[ -n "$remote_h" && "$local_h" != "$remote_h" ]] || return 0
+  git merge-base --is-ancestor HEAD "origin/$branch" || return 0
+  git merge --ff-only "origin/$branch"
+  npm install --no-fund --no-audit
+}
+
+serve() {
+  if curl -fsS "$URL" >/dev/null 2>&1; then return 0; fi
+  mkdir -p "${XDG_STATE_HOME:-$HOME/.local/state}/zombied"
+  log="${XDG_STATE_HOME:-$HOME/.local/state}/zombied/vite.log"
+  (cd "$ROOT" && nohup npm run dev -- --host "$HOST" --port "$PORT" >"$log" 2>&1 &)
+  for _ in $(seq 1 50); do
+    curl -fsS "$URL" >/dev/null 2>&1 && return 0
+    sleep 0.2
+  done
+  echo "Dev server did not become ready at $URL (see $log)" >&2
+  return 1
+}
+
+stop_server() {
+  if command -v lsof >/dev/null; then
+    pids=$(lsof -tiTCP:"$PORT" -sTCP:LISTEN || true)
+  else
+    pids=$(ss -lptn "sport = :$PORT" 2>/dev/null | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | sort -u || true)
+  fi
+  [[ -n "${pids:-}" ]] || { echo "No listener on port $PORT."; return 0; }
+  # shellcheck disable=SC2086
+  kill $pids 2>/dev/null || true
+}
+
+install_path() {
+  local bin="${HOME}/.local/bin"
+  mkdir -p "$bin"
+  ln -sfn "$ROOT/zombied" "$bin/zombied"
+  echo "Linked $bin/zombied → $ROOT/zombied"
+  case ":$PATH:" in
+    *":$bin:"*) ;;
+    *) echo "Add $bin to PATH if 'zombied' is not found." ;;
+  esac
+}
+
+case "$CMD" in
+  start|"")
+    cd "$ROOT"
+    stage node need_node
+    stage deps ensure_deps
+    stage update maybe_update "$@"
+    stage serve serve
+    stage open bash -c "command -v xdg-open >/dev/null && xdg-open '$URL' || command -v open >/dev/null && open '$URL' || echo 'Open $URL'"
+    echo "Playing at $URL"
+    ;;
+  stop) stop_server ;;
+  restart) stop_server; sleep 0.4; exec "$0" start "$@" ;;
+  config)
+    if [[ "${1:-}" == "--check" ]]; then
+      command -v node >/dev/null && echo "[node       ] ok   $(node -v)" || echo "[node       ] FAIL"
+      command -v npm >/dev/null && echo "[npm        ] ok" || echo "[npm        ] FAIL"
+      [[ -d "$ROOT/node_modules/three" ]] && echo "[deps       ] ok" || echo "[deps       ] warn"
+      [[ -L "${HOME}/.local/bin/zombied" ]] && echo "[path       ] ok" || echo "[path       ] warn  run zombied config"
+    else
+      install_path
+    fi
+    ;;
+  uninstall)
+    rm -f "${HOME}/.local/bin/zombied"
+    echo "Removed ~/.local/bin/zombied"
+    ;;
+  update) maybe_update; ensure_deps ;;
+  verify) cd "$ROOT" && npm run build && echo "verify ok" ;;
+  --help|-h|help)
+    sed -n '1,20p' "$0" | cat
+    cat <<EOF
+Usage: zombied [start|stop|restart|config|uninstall|update|verify|help]
+Env: ZOMBIED_PORT ZOMBIED_HOST ZOMBIED_NO_UPDATE=1
+EOF
+    ;;
+  *)
+    echo "Unknown command: $CMD" >&2
+    exit 2
+    ;;
+esac

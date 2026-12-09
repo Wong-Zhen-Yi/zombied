@@ -2,16 +2,27 @@ import type { Vec2 } from "./math";
 
 export type Team = "survivor" | "infected";
 
-export type WeaponId = "pistol" | "smg" | "shotgun" | "rifle" | "melee";
+export type WeaponId =
+  | "pistol"
+  | "magnum"
+  | "smg"
+  | "shotgun"
+  | "rifle"
+  | "br"
+  | "sniper"
+  | "melee";
 
 export type ItemKind = "medkit" | "pills" | "ammo" | "pipe" | "molotov";
 
+/** Halo Flood forms (gameplay roles). */
 export type InfectedKind =
-  | "common"
-  | "hunter"
-  | "smoker"
-  | "boomer"
-  | "tank";
+  | "infection" // leaping pod — infects hosts
+  | "combat" // infected combat form
+  | "carrier" // bursts into infection forms
+  | "stalker" // fast pure-ish leaper
+  | "whip" // tendril grab form
+  | "ranged" // pure form — spine volley
+  | "pure"; // pure form — heavy melee
 
 export type SurvivorState = "alive" | "incap" | "dead";
 
@@ -22,6 +33,23 @@ export interface Rect {
   y: number;
   w: number;
   h: number;
+}
+
+/** Collision rect plus how View3D should draw it. */
+export type WallStyle =
+  | "building"
+  | "hotel"
+  | "interior"
+  | "bridge"
+  | "pillar"
+  | "tower"
+  | "aa"
+  | "rubble"
+  | "gate"
+  | "wreck";
+
+export interface LevelWall extends Rect {
+  style?: WallStyle;
 }
 
 export interface WeaponDef {
@@ -37,6 +65,10 @@ export interface WeaponDef {
   reserveMax: number;
   automatic: boolean;
   shove?: boolean;
+  /** Halo-style bloom added per shot (radians). */
+  bloomPerShot?: number;
+  /** Max extra bloom from sustained fire. */
+  bloomMax?: number;
 }
 
 export interface Survivor {
@@ -50,9 +82,21 @@ export interface Survivor {
   facing: number;
   /** First-person pitch (player only; radians). */
   pitch: number;
+  /** Vertical height above ground (jump). */
+  height: number;
+  /** Vertical velocity for jump/fall. */
+  velY: number;
   hp: number;
   maxHp: number;
+  /** Halo energy shields — regenerate after delay. */
+  shield: number;
+  maxShield: number;
+  /** Seconds until shield regen starts (set on damage). */
+  shieldDelay: number;
+  /** Temporary overshield (pills). */
   tempHp: number;
+  /** Current weapon bloom (radians). */
+  bloom: number;
   state: SurvivorState;
   incapHp: number;
   maxIncapHp: number;
@@ -61,7 +105,10 @@ export interface Survivor {
   beingRevivedBy: string | null;
   pinnedBy: string | null;
   smokedBy: string | null;
+  /** Spore mark — Flood swarm prioritizes this survivor (ex-bile). */
   bileTimer: number;
+  /** Flood infection 0–100; at 100 (or death while infected) → combat form. */
+  infection: number;
   weapon: WeaponId;
   mag: number;
   reserve: number;
@@ -147,14 +194,18 @@ export interface FloatingText {
 export interface Level {
   width: number;
   height: number;
-  walls: Rect[];
+  walls: LevelWall[];
   spawnPoints: Vec2[];
   infectedSpawns: Vec2[];
   startSaferoom: Rect;
   endSaferoom: Rect;
-  door: Rect;
+  door: LevelWall;
   doorOpen: boolean;
   pickups: Pickup[];
+  /** Southern ocean band start (map Y). */
+  oceanY: number;
+  /** Beach sand band start (map Y). */
+  beachY: number;
 }
 
 export interface DirectorState {
