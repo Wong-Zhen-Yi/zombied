@@ -2,7 +2,9 @@
 
 # Zombied
 
-Browser Left 4 Dead **mechanics** prototype. Art is placeholder shapes so you can swap graphics later.
+Browser **3D first-person** Left 4 Dead **mechanics** prototype. Art is placeholder meshes so you can swap graphics later.
+
+Hard requirement (see [design spec](docs/superpowers/specs/2026-12-09-zombied-l4d-mechanics-design.md)): play mode is a **3D FPS**, not top-down.
 
 ## Run
 
@@ -11,25 +13,25 @@ npm install
 npm run dev
 ```
 
-Open the local URL Vite prints (default `http://localhost:5173`).
+Open the local URL Vite prints (default `http://localhost:5173`). Click **Start Campaign** to capture the mouse.
 
 ## What’s in
 
-- Top-down campaign stretch: start saferoom → streets → warehouse → finale yard → end saferoom
-- 1 player + 3 AI survivors (Bill / Zoey / Louis / Francis placeholders)
-- Common infected + Hunter / Smoker / Boomer + Tank on finale
-- AI Director pacing (calm → build → peak → relax)
+- Three.js first-person camera (pointer lock, mouse look)
+- Campaign stretch: start saferoom → streets → warehouse → finale → end saferoom
+- 1 player + 3 AI survivors
+- Commons + Hunter / Smoker / Boomer + Tank on finale
+- AI Director pacing
 - Guns, shove, reload, friendly fire
-- Incap, bleed-out, revive (hold `E`)
-- Medkits, pills, ammo piles, pipe bombs, molotovs
-- Boomer bile attracts horde; pipes lure commons then explode
+- Incap / bleed / revive, medkits, pills, ammo, pipe, molotov
 
 ## Controls
 
 | Input | Action |
 | --- | --- |
 | WASD | Move |
-| Mouse / LMB | Aim / shoot |
+| Mouse | Look (pointer lock) |
+| LMB | Shoot |
 | R | Reload |
 | F | Shove |
 | E | Use / revive / pickup |
@@ -37,19 +39,9 @@ Open the local URL Vite prints (default `http://localhost:5173`).
 | Q / G | Medkit / Pills |
 | C / V | Pipe / Molotov |
 | Space | Call bots for help |
+| Esc | Release mouse |
 
-## Assumptions
+## Specs
 
-- Top-down 2D canvas (not FPS) so mechanics ship without 3D assets
-- Single-player with bot teammates (no netcode yet)
-- Special infected subset: Hunter, Smoker, Boomer, Tank (no Witch / Charger / Spitter / Jockey yet)
-- Colored circles/rects stand in for characters, walls, and items
-
-## Project layout
-
-- `src/game.ts` — session loop, win/lose, player actions
-- `src/director.ts` — spawn pacing
-- `src/ai.ts` — infected + survivor bot behavior
-- `src/combat.ts` — guns, shove, heal, damage, utilities
-- `src/map.ts` — level geometry & collision
-- `src/render.ts` — placeholder drawing (swap this later for real art)
+- Design: [`docs/superpowers/specs/2026-12-09-zombied-l4d-mechanics-design.md`](docs/superpowers/specs/2026-12-09-zombied-l4d-mechanics-design.md)
+- Plan: [`docs/superpowers/plans/2026-12-09-zombied-3d-fps.md`](docs/superpowers/plans/2026-12-09-zombied-3d-fps.md)

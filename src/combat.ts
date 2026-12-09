@@ -1,5 +1,4 @@
 import {
-  angleTo,
   dist,
   fromAngle,
   norm,
@@ -44,9 +43,19 @@ export function updateFx(fx: CombatFx, dt: number): void {
   fx.floats = fx.floats.filter((f) => f.life > 0);
 }
 
+export type FireAim =
+  | { mode: "point"; aim: Vec2 }
+  | {
+      mode: "fps";
+      origin: { x: number; y: number; z: number };
+      yaw: number;
+      pitch: number;
+    };
+
+/** Hitscan fire. Map uses XZ horizontal (pos.y → world Z). */
 export function tryFire(
   shooter: Survivor,
-  aim: Vec2,
+  aim: FireAim | Vec2,
   walls: Rect[],
   infected: Infected[],
   survivors: Survivor[],
@@ -67,36 +76,84 @@ export function tryFire(
 
   shooter.mag -= 1;
   shooter.fireCooldown = weapon.fireRate;
-  const baseAngle = angleTo(shooter.pos, aim);
+
+  const fireAim: FireAim =
+    "mode" in (aim as FireAim)
+      ? (aim as FireAim)
+      : { mode: "point", aim: aim as Vec2 };
+
+  let origin: { x: number; y: number; z: number };
+  let baseYaw: number;
+  let basePitch: number;
+
+  if (fireAim.mode === "fps") {
+    origin = fireAim.origin;
+    baseYaw = fireAim.yaw;
+    basePitch = fireAim.pitch;
+  } else {
+    origin = { x: shooter.pos.x, y: 48, z: shooter.pos.y };
+    const dx = fireAim.aim.x - shooter.pos.x;
+    const dz = fireAim.aim.y - shooter.pos.y;
+    // Match Three.js Euler(pitch, yaw, 0, 'YXZ') forward
+    baseYaw = Math.atan2(-dx, -dz);
+    basePitch = 0;
+  }
 
   for (let p = 0; p < weapon.pellets; p++) {
-    const ang = baseAngle + randRange(-weapon.spread, weapon.spread);
-    const end = {
-      x: shooter.pos.x + Math.cos(ang) * weapon.range,
-      y: shooter.pos.y + Math.sin(ang) * weapon.range,
+    const yaw = baseYaw + randRange(-weapon.spread, weapon.spread);
+    const pitch = basePitch + randRange(-weapon.spread * 0.5, weapon.spread * 0.5);
+    // Three.js camera forward with Euler(pitch, yaw, 0, 'YXZ')
+    const cosP = Math.cos(pitch);
+    const dir = {
+      x: -Math.sin(yaw) * cosP,
+      y: Math.sin(pitch),
+      z: -Math.cos(yaw) * cosP,
     };
+    const end = {
+      x: origin.x + dir.x * weapon.range,
+      y: origin.y + dir.y * weapon.range,
+      z: origin.z + dir.z * weapon.range,
+    };
+
+    // Horizontal wall test on XZ projection
     const wallHit = segmentHitsWall(
-      shooter.pos.x,
-      shooter.pos.y,
+      origin.x,
+      origin.z,
       end.x,
-      end.y,
+      end.z,
       walls,
     );
-    let hitPos = { x: wallHit.x, y: wallHit.y };
     let bestT = wallHit.t;
+    let hitPos = {
+      x: origin.x + dir.x * weapon.range * bestT,
+      y: origin.y + dir.y * weapon.range * bestT,
+      z: origin.z + dir.z * weapon.range * bestT,
+    };
+    // If wall hit, also reject if ray height is above walls
+    if (wallHit.hit && hitPos.y > 120) {
+      bestT = 1;
+      hitPos = { ...end };
+    }
+
     let hitInf: Infected | null = null;
     let hitSurv: Survivor | null = null;
 
     for (const inf of infected) {
       if (inf.state === "dead" || inf.state === "exploded") continue;
-      const t = rayCircleT(shooter.pos, end, inf.pos, inf.radius);
+      const chest = {
+        x: inf.pos.x,
+        y: inf.kind === "tank" ? 40 : 30,
+        z: inf.pos.y,
+      };
+      const t = raySphereT(origin, end, chest, inf.radius * 1.1);
       if (t !== null && t < bestT) {
         bestT = t;
         hitInf = inf;
         hitSurv = null;
         hitPos = {
-          x: shooter.pos.x + (end.x - shooter.pos.x) * t,
-          y: shooter.pos.y + (end.y - shooter.pos.y) * t,
+          x: origin.x + (end.x - origin.x) * t,
+          y: origin.y + (end.y - origin.y) * t,
+          z: origin.z + (end.z - origin.z) * t,
         };
       }
     }
@@ -104,35 +161,30 @@ export function tryFire(
     if (friendlyFire) {
       for (const s of survivors) {
         if (s.id === shooter.id || s.state === "dead") continue;
-        const t = rayCircleT(shooter.pos, end, s.pos, s.radius);
+        const chest = { x: s.pos.x, y: 40, z: s.pos.y };
+        const t = raySphereT(origin, end, chest, s.radius * 1.1);
         if (t !== null && t < bestT) {
           bestT = t;
           hitSurv = s;
           hitInf = null;
           hitPos = {
-            x: shooter.pos.x + (end.x - shooter.pos.x) * t,
-            y: shooter.pos.y + (end.y - shooter.pos.y) * t,
+            x: origin.x + (end.x - origin.x) * t,
+            y: origin.y + (end.y - origin.y) * t,
+            z: origin.z + (end.z - origin.z) * t,
           };
         }
       }
     }
 
-    fx.traces.push({ from: { ...shooter.pos }, to: hitPos, life: 0.06 });
+    fx.traces.push({ from: { ...origin }, to: { ...hitPos }, life: 0.06 });
 
     if (hitInf) {
       damageInfected(hitInf, weapon.damage, fx, survivors);
-      // Shove unlock on hunter pin if damaging the hunter
-      if (hitInf.state === "pinning" && hitInf.targetId) {
-        const victim = survivors.find((s) => s.id === hitInf!.targetId);
-        if (victim && hitInf.hp > 0) {
-          // keep pinning until hunter dies or shove
-        }
-      }
     } else if (hitSurv) {
       damageSurvivor(hitSurv, Math.ceil(weapon.damage * 0.35), fx, "ff");
     } else {
       fx.decals.push({
-        pos: hitPos,
+        pos: { x: hitPos.x, y: hitPos.z },
         life: 0.4,
         color: "#555",
         radius: 3,
@@ -151,7 +203,10 @@ export function shove(
   if (survivor.state !== "alive" || survivor.shoveCooldown > 0) return;
   if (survivor.pinnedBy || survivor.smokedBy) return;
   survivor.shoveCooldown = 0.7;
-  const dir = fromAngle(survivor.facing, 1);
+  // Player facing is Three.js yaw; bots use map atan2 angle.
+  const dir = survivor.isPlayer
+    ? { x: -Math.sin(survivor.facing), y: -Math.cos(survivor.facing) }
+    : fromAngle(survivor.facing, 1);
   const reach = 52;
 
   for (const inf of infected) {
@@ -465,19 +520,21 @@ export function releaseTongue(inf: Infected, survivors: Survivor[]): void {
   inf.specialTimer = 3;
 }
 
-function rayCircleT(
-  from: Vec2,
-  to: Vec2,
-  center: Vec2,
+function raySphereT(
+  from: { x: number; y: number; z: number },
+  to: { x: number; y: number; z: number },
+  center: { x: number; y: number; z: number },
   radius: number,
 ): number | null {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
+  const dz = to.z - from.z;
   const fx = from.x - center.x;
   const fy = from.y - center.y;
-  const a = dx * dx + dy * dy;
-  const b = 2 * (fx * dx + fy * dy);
-  const c = fx * fx + fy * fy - radius * radius;
+  const fz = from.z - center.z;
+  const a = dx * dx + dy * dy + dz * dz;
+  const b = 2 * (fx * dx + fy * dy + fz * dz);
+  const c = fx * fx + fy * fy + fz * fz - radius * radius;
   let disc = b * b - 4 * a * c;
   if (disc < 0 || a === 0) return null;
   disc = Math.sqrt(disc);

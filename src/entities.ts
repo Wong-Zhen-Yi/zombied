@@ -33,6 +33,7 @@ export function createSurvivors(spawns: Vec2[]): Survivor[] {
       vel: v(),
       radius: 14,
       facing: 0,
+      pitch: 0,
       hp: 100,
       maxHp: 100,
       tempHp: 0,

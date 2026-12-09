@@ -9,10 +9,14 @@
     "preview": "vite preview"
   },
   "devDependencies": {
+    "@types/three": "^0.187.0",
     "typescript": "~5.9.3",
     "vite": "^7.2.4"
   },
   "allowScripts": {
     "esbuild@0.28.2": true
+  },
+  "dependencies": {
+    "three": "^0.187.0"
   }
 }

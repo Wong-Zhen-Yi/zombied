@@ -48,6 +48,8 @@ export interface Survivor {
   vel: Vec2;
   radius: number;
   facing: number;
+  /** First-person pitch (player only; radians). */
+  pitch: number;
   hp: number;
   maxHp: number;
   tempHp: number;
@@ -129,8 +131,9 @@ export interface Decal {
 }
 
 export interface BulletTrace {
-  from: Vec2;
-  to: Vec2;
+  /** World space: x, y=height, z=mapY */
+  from: { x: number; y: number; z: number };
+  to: { x: number; y: number; z: number };
   life: number;
 }
 

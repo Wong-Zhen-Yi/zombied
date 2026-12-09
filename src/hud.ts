@@ -14,17 +14,24 @@ export function bindHud(game: Game): void {
   const startBtn = document.getElementById("start-btn")!;
   const restartBtn = document.getElementById("restart-btn")!;
 
+  const crosshair = document.getElementById("crosshair")!;
+  const clickLock = document.getElementById("click-lock")!;
+
   startBtn.addEventListener("click", () => {
     game.start();
     titleScreen.classList.add("hidden");
     endScreen.classList.add("hidden");
     hud.classList.remove("hidden");
+    crosshair.classList.remove("hidden");
+    game.input.requestLock();
   });
 
   restartBtn.addEventListener("click", () => {
     game.start();
     endScreen.classList.add("hidden");
     hud.classList.remove("hidden");
+    crosshair.classList.remove("hidden");
+    game.input.requestLock();
   });
 
   function tick(): void {
@@ -36,6 +43,7 @@ export function bindHud(game: Game): void {
       endScreen.classList.add("hidden");
     } else if (data.phase === "won" || data.phase === "lost") {
       hud.classList.add("hidden");
+      crosshair.classList.add("hidden");
       titleScreen.classList.add("hidden");
       endScreen.classList.remove("hidden");
       endTitle.textContent =
@@ -47,8 +55,11 @@ export function bindHud(game: Game): void {
           : "Everyone was overwhelmed. Try again.";
     } else {
       hud.classList.remove("hidden");
+      crosshair.classList.remove("hidden");
       titleScreen.classList.add("hidden");
       endScreen.classList.add("hidden");
+      if (data.pointerLocked) clickLock.classList.add("hidden");
+      else clickLock.classList.remove("hidden");
     }
 
     survivorPanel.innerHTML = data.survivors
