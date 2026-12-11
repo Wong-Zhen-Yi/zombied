@@ -1,5 +1,8 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { Atmosphere } from "./atmosphere";
 import type { CombatFx } from "./combat";
+import { Effects } from "./effects";
 import { FLOOD_FORM_LABEL } from "./entities";
 import {
   makeCharacterBody,
@@ -8,6 +11,7 @@ import {
   makeViewmodel,
   makeWorldGun,
 } from "./shapes";
+import { surfaceTexture, waterNormalTexture, type SurfaceKind } from "./textures";
 import type {
   Infected,
   Level,
@@ -27,6 +31,8 @@ type MeshRecord = {
   label?: THREE.Sprite;
   gun?: THREE.Object3D;
   weapon?: WeaponId;
+  /** Walk-cycle phase, advanced by distance moved. */
+  stride?: number;
 };
 
 type WallMats = Record<string, THREE.MeshStandardMaterial>;
@@ -38,15 +44,19 @@ export class View3D {
   canvas: HTMLCanvasElement;
 
   private wallGroup = new THREE.Group();
-  private floorMesh: THREE.Mesh | null = null;
-  private saferoomMats: THREE.Mesh[] = [];
+  private oceanNormal = waterNormalTexture();
+  private atmosphere: Atmosphere;
+  private effects: Effects;
+  private lastFrame = performance.now();
+  private lastCooldown = 0;
+  private lastEye = new THREE.Vector2();
+  private bob = 0;
+  private bobAmount = 0;
   private doorMesh: THREE.Object3D | null = null;
   private pickupMeshes = new Map<string, THREE.Object3D>();
   private survivorMeshes = new Map<string, MeshRecord>();
   private infectedMeshes = new Map<string, MeshRecord>();
   private projectileMeshes = new Map<string, THREE.Mesh>();
-  private decalMeshes: THREE.Mesh[] = [];
-  private traceLines: THREE.Line[] = [];
   private levelBuiltFor: Level | null = null;
   private yaw = 0;
   private pitch = 0;
@@ -59,27 +69,21 @@ export class View3D {
     this.canvas = canvas;
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: true,
+      antialias: false,
       alpha: false,
       preserveDrawingBuffer: true,
+      powerPreference: "high-performance",
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     // Old Mombasa coastal daylight — bright equatorial sky
     this.renderer.setClearColor(0x9ad0ec, 1);
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.Fog(0xc8dde8, 1100, 4200);
-
-    this.camera = new THREE.PerspectiveCamera(82, 1, 2, 7500);
+    this.camera = new THREE.PerspectiveCamera(82, 1, 3, 7500);
     this.scene.add(this.camera);
 
-    const hemi = new THREE.HemisphereLight(0xeaf4ff, 0x9a8868, 1.25);
-    this.scene.add(hemi);
-    const dir = new THREE.DirectionalLight(0xfff2d8, 1.35);
-    dir.position.set(180, 620, -120);
-    this.scene.add(dir);
-    const fill = new THREE.AmbientLight(0xa0b0c0, 0.45);
-    this.scene.add(fill);
+    this.atmosphere = new Atmosphere(this.renderer, this.scene, this.camera);
+    this.effects = new Effects(this.scene);
 
     this.scene.add(this.wallGroup);
     this.resize();
@@ -91,6 +95,8 @@ export class View3D {
     this.canvas.width = w;
     this.canvas.height = h;
     this.renderer.setSize(w, h, false);
+    this.atmosphere.setSize(w, h);
+    this.effects.setViewportHeight(h * this.renderer.getPixelRatio());
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -101,16 +107,6 @@ export class View3D {
       const c = this.wallGroup.children[0]!;
       this.wallGroup.remove(c);
       disposeObject(c);
-    }
-    for (const m of this.saferoomMats) {
-      this.scene.remove(m);
-      disposeObject(m);
-    }
-    this.saferoomMats = [];
-    if (this.floorMesh) {
-      this.scene.remove(this.floorMesh);
-      disposeObject(this.floorMesh);
-      this.floorMesh = null;
     }
     if (this.doorMesh) {
       this.scene.remove(this.doorMesh);
@@ -123,128 +119,73 @@ export class View3D {
     }
     this.pickupMeshes.clear();
 
-    // Street / courtyard concrete
-    const floorGeo = new THREE.PlaneGeometry(level.width, level.height);
-    const floorMat = new THREE.MeshStandardMaterial({
-      color: 0x8a806c,
-      roughness: 0.96,
-    });
-    this.floorMesh = new THREE.Mesh(floorGeo, floorMat);
-    this.floorMesh.rotation.x = -Math.PI / 2;
-    this.floorMesh.position.set(level.width / 2, 0, level.height / 2);
-    this.scene.add(this.floorMesh);
+    const ground = new THREE.Group();
+    const flat = (
+      w: number,
+      h: number,
+      x: number,
+      y: number,
+      z: number,
+      mat: THREE.Material,
+    ) => {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(x, y, z);
+      ground.add(mesh);
+    };
 
+    // Street / courtyard concrete
+    flat(level.width, level.height, level.width / 2, 0, level.height / 2, surface("concrete", 0xa2957c, 0.95));
     // Liberty Street asphalt (gate → hotel), not through the LZ plaza
-    const road = new THREE.Mesh(
-      new THREE.PlaneGeometry(3400, 170),
-      new THREE.MeshStandardMaterial({ color: 0x3a3834, roughness: 0.92 }),
-    );
-    road.rotation.x = -Math.PI / 2;
-    road.position.set(3100, 1.1, 880);
-    this.scene.add(road);
-    this.saferoomMats.push(road);
-    const lane = new THREE.Mesh(
-      new THREE.PlaneGeometry(3200, 6),
-      new THREE.MeshStandardMaterial({ color: 0xc4b060, roughness: 0.7 }),
-    );
-    lane.rotation.x = -Math.PI / 2;
-    lane.position.set(3100, 1.25, 880);
-    this.scene.add(lane);
-    this.saferoomMats.push(lane);
+    flat(3400, 170, 3100, 1.1, 880, surface("asphalt", 0x4a4844, 0.85));
+    const paint = surface("plaster", 0xd8bc50, 0.6);
+    flat(3200, 6, 3100, 1.35, 880, paint);
+    const curb = surface("concrete", 0xc2baa8, 0.9);
+    flat(3400, 10, 3100, 1.3, 880 - 90, curb);
+    flat(3400, 10, 3100, 1.3, 880 + 90, curb);
 
     // Beach sand
     const beachH = Math.max(40, level.oceanY - level.beachY);
-    const beach = new THREE.Mesh(
-      new THREE.PlaneGeometry(level.width - 80, beachH),
-      new THREE.MeshStandardMaterial({ color: 0xd0b888, roughness: 1 }),
-    );
-    beach.rotation.x = -Math.PI / 2;
-    beach.position.set(
-      level.width / 2,
-      1.2,
-      level.beachY + beachH / 2,
-    );
-    this.scene.add(beach);
-    this.saferoomMats.push(beach);
-
-    // Ocean beyond the sand
-    const oceanH = Math.max(40, level.height - level.oceanY - 20);
-    const ocean = new THREE.Mesh(
-      new THREE.PlaneGeometry(level.width + 600, oceanH + 280),
-      new THREE.MeshStandardMaterial({
-        color: 0x2a6e90,
-        roughness: 0.3,
-        metalness: 0.25,
-      }),
-    );
-    ocean.rotation.x = -Math.PI / 2;
-    ocean.position.set(level.width / 2, 0.4, level.oceanY + oceanH / 2 + 60);
-    this.scene.add(ocean);
-    this.saferoomMats.push(ocean);
+    flat(level.width - 80, beachH, level.width / 2, 1.2, level.beachY + beachH / 2, surface("sand", 0xdcc290, 1));
 
     // Zone floors: crash plaza, side yards, hotel lobby
     const zoneFloors: [number, number, number, number, number][] = [
-      [900, 960, 1100, 1000, 0x6a6458], // LZ courtyard
-      [1750, 900, 500, 700, 0x5e584c], // courtyard 2
-      [3400, 900, 450, 700, 0x5e584c], // courtyard 3
-      [3930, 1100, 340, 1100, 0x3a342c], // Hotel Zanzibar interior
-      [5550, 900, 600, 280, 0x2a2824], // tunnel floor
+      [900, 960, 1100, 1000, 0x8a8272], // LZ courtyard
+      [1750, 900, 500, 700, 0x7a7262], // courtyard 2
+      [3400, 900, 450, 700, 0x7a7262], // courtyard 3
+      [3930, 1100, 340, 1100, 0x4c443a], // Hotel Zanzibar interior
+      [5550, 900, 600, 280, 0x3a3832], // tunnel floor
     ];
     for (const [px, pz, pw, ph, color] of zoneFloors) {
-      const zf = new THREE.Mesh(
-        new THREE.PlaneGeometry(pw, ph),
-        new THREE.MeshStandardMaterial({ color, roughness: 0.95 }),
-      );
-      zf.rotation.x = -Math.PI / 2;
-      zf.position.set(px, 1.05, pz);
-      this.scene.add(zf);
-      this.saferoomMats.push(zf);
+      flat(pw, ph, px, 1.05, pz, surface("concrete", color, 0.92));
     }
 
     const mats: WallMats = {
-      building: new THREE.MeshStandardMaterial({ color: 0xd2c4a4, roughness: 0.88 }),
-      building2: new THREE.MeshStandardMaterial({ color: 0xb8a888, roughness: 0.9 }),
-      building3: new THREE.MeshStandardMaterial({ color: 0xc8b090, roughness: 0.86 }),
-      hotel: new THREE.MeshStandardMaterial({ color: 0xe0d4bc, roughness: 0.8 }),
-      interior: new THREE.MeshStandardMaterial({ color: 0x6a6054, roughness: 0.92 }),
-      bridge: new THREE.MeshStandardMaterial({
-        color: 0x5a5850,
-        roughness: 0.6,
-        metalness: 0.25,
-      }),
-      pillar: new THREE.MeshStandardMaterial({ color: 0x7a7668, roughness: 0.78 }),
-      tower: new THREE.MeshStandardMaterial({
-        color: 0x4a5640,
-        roughness: 0.55,
-        metalness: 0.35,
-      }),
-      aa: new THREE.MeshStandardMaterial({
-        color: 0x3a4038,
-        roughness: 0.45,
-        metalness: 0.55,
-      }),
-      rubble: new THREE.MeshStandardMaterial({ color: 0x8a7a60, roughness: 0.95 }),
-      wreck: new THREE.MeshStandardMaterial({
-        color: 0x4a5c48,
-        roughness: 0.45,
-        metalness: 0.45,
-      }),
-      gate: new THREE.MeshStandardMaterial({
-        color: 0x6a5a40,
-        roughness: 0.5,
-        metalness: 0.4,
-      }),
+      building: surface("plaster", 0xdccaa2, 0.9),
+      building2: surface("plaster", 0xc29a7c, 0.9),
+      building3: surface("plaster", 0xaeb4a4, 0.88),
+      hotel: surface("plaster", 0xeadcc0, 0.82),
+      interior: surface("plaster", 0x8a7c68, 0.92),
+      bridge: surface("concrete", 0x77746a, 0.7, 0.15),
+      pillar: surface("concrete", 0x96917f, 0.8),
+      tower: surface("metal", 0x66745a, 0.5, 0.4),
+      aa: surface("metal", 0x56604f, 0.45, 0.55),
+      rubble: surface("concrete", 0xa89572, 0.95),
+      wreck: surface("metal", 0x66805c, 0.45, 0.45),
+      gate: surface("metal", 0x8c7450, 0.55, 0.4),
       window: new THREE.MeshStandardMaterial({
-        color: 0x1a2830,
-        roughness: 0.25,
-        metalness: 0.55,
-        emissive: 0x0a1520,
-        emissiveIntensity: 0.15,
+        color: 0x27424f,
+        roughness: 0.08,
+        metalness: 0.85,
       }),
-      trim: new THREE.MeshStandardMaterial({ color: 0x9a8a70, roughness: 0.7 }),
-      billboard: new THREE.MeshStandardMaterial({
-        color: 0xd8c890,
-        roughness: 0.65,
+      trim: surface("concrete", 0xb0a084, 0.75),
+      plinth: surface("concrete", 0x7a6a54, 0.9),
+      billboard: surface("plaster", 0xe8d494, 0.65),
+      trunk: surface("concrete", 0x8a6c48, 0.9),
+      leaf: new THREE.MeshStandardMaterial({
+        color: 0x4c8a3c,
+        roughness: 0.75,
+        side: THREE.DoubleSide,
       }),
     };
 
@@ -273,32 +214,23 @@ export class View3D {
       );
     }
 
-    const startMat = new THREE.MeshStandardMaterial({
-      color: 0x4a5048,
-      roughness: 0.9,
-    });
-    const endMat = new THREE.MeshStandardMaterial({
-      color: 0x3a5038,
-      roughness: 0.9,
-    });
+    const startMat = surface("concrete", 0x68705f, 0.9);
+    const endMat = surface("concrete", 0x557050, 0.9);
     for (const [r, mat] of [
       [level.startSaferoom, startMat],
       [level.endSaferoom, endMat],
     ] as const) {
-      const geo = new THREE.PlaneGeometry(r.w, r.h);
-      const m = new THREE.Mesh(geo, mat);
-      m.rotation.x = -Math.PI / 2;
-      m.position.set(r.x + r.w / 2, 1.3, r.y + r.h / 2);
-      this.scene.add(m);
-      this.saferoomMats.push(m);
+      flat(r.w, r.h, r.x + r.w / 2, 1.3, r.y + r.h / 2, mat);
     }
 
     this.doorMesh = meshForWall(level.door, mats, 0);
+    setShadows(this.doorMesh);
     this.scene.add(this.doorMesh);
 
     for (const p of level.pickups) {
       const mesh = makePickupMesh(p.kind);
       mesh.position.set(p.pos.x, 0, p.pos.y);
+      setShadows(mesh);
       this.scene.add(mesh);
       this.pickupMeshes.set(p.id, mesh);
     }
@@ -322,9 +254,35 @@ export class View3D {
     ] as const;
     for (const [px, pz] of palmPositions) {
       if (pz < level.beachY) continue;
-      this.wallGroup.add(makePalm(px, pz));
+      this.wallGroup.add(makePalm(px, pz, mats));
     }
 
+    // Collapse thousands of static boxes into one mesh per material
+    const walls = mergeByMaterial(this.wallGroup, true);
+    const floors = mergeByMaterial(ground, false);
+    this.wallGroup.clear();
+    this.wallGroup.add(...walls, ...floors);
+
+    // Ocean beyond the sand
+    const oceanH = Math.max(40, level.height - level.oceanY - 20);
+    const oceanW = level.width + 600;
+    this.oceanNormal.repeat.set(oceanW / 320, (oceanH + 280) / 320);
+    const ocean = new THREE.Mesh(
+      new THREE.PlaneGeometry(oceanW, oceanH + 280),
+      new THREE.MeshStandardMaterial({
+        color: 0x1f6c88,
+        roughness: 0.18,
+        metalness: 0.3,
+        normalMap: this.oceanNormal,
+        envMapIntensity: 1.8,
+      }),
+    );
+    ocean.rotation.x = -Math.PI / 2;
+    ocean.position.set(level.width / 2, 1.6, level.oceanY + oceanH / 2 + 140);
+    ocean.receiveShadow = true;
+    this.wallGroup.add(ocean);
+
+    this.effects.clear();
     this.levelBuiltFor = level;
   }
 
@@ -342,6 +300,12 @@ export class View3D {
     localId: string | null,
   ): void {
     if (this.levelBuiltFor !== level) this.resetLevel(level);
+
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - this.lastFrame) / 1000);
+    this.lastFrame = now;
+    this.oceanNormal.offset.x = (now / 60000) % 1;
+    this.oceanNormal.offset.y = (now / 45000) % 1;
 
     if (this.doorMesh) this.doorMesh.visible = !level.doorOpen;
 
@@ -361,6 +325,7 @@ export class View3D {
         const group = makeCharacterBody(s.radius, 56, s.color);
         const gun = makeWorldGun(s.weapon);
         group.add(gun);
+        setShadows(group);
         this.scene.add(group);
         rec = {
           mesh: group,
@@ -377,6 +342,7 @@ export class View3D {
           disposeObject(rec.gun);
         }
         rec.gun = makeWorldGun(s.weapon);
+        setShadows(rec.gun);
         rec.mesh.add(rec.gun);
         rec.weapon = s.weapon;
       }
@@ -392,6 +358,7 @@ export class View3D {
       } else {
         rec.mesh.rotation.z = 0;
       }
+      animateLegs(rec, s.pos.x, s.pos.y, s.state === "alive");
       rec.mesh.position.set(s.pos.x, 0, s.pos.y);
       rec.mesh.rotation.y = -s.facing + Math.PI / 2;
     }
@@ -431,8 +398,14 @@ export class View3D {
         } else {
           rec = { mesh: group };
         }
+        setShadows(group);
         this.scene.add(group);
         this.infectedMeshes.set(inf.id, rec);
+      }
+      animateLegs(rec, inf.pos.x, inf.pos.y, true);
+      if (inf.kind === "carrier" || inf.kind === "infection") {
+        const swell = Math.sin(now / 260 + rec.mesh.id) * 0.05;
+        rec.mesh.scale.set(1 + swell, 1 - swell, 1 + swell);
       }
       rec.mesh.position.set(inf.pos.x, 0, inf.pos.y);
       rec.mesh.rotation.y = -inf.facing + Math.PI / 2;
@@ -472,10 +445,12 @@ export class View3D {
             }),
           );
         }
+        setShadows(mesh);
         this.scene.add(mesh);
         this.projectileMeshes.set(p.id, mesh);
       }
       mesh.position.set(p.pos.x, 40, p.pos.y);
+      mesh.rotation.x = now / 90;
     }
     for (const [id, mesh] of this.projectileMeshes) {
       if (!seenP.has(id)) {
@@ -483,51 +458,6 @@ export class View3D {
         disposeObject(mesh);
         this.projectileMeshes.delete(id);
       }
-    }
-
-    // Decals (brief ground blobs)
-    for (const d of this.decalMeshes) {
-      this.scene.remove(d);
-      disposeObject(d);
-    }
-    this.decalMeshes = [];
-    for (const d of fx.decals) {
-      const m = new THREE.Mesh(
-        new THREE.CircleGeometry(d.radius, 10),
-        new THREE.MeshBasicMaterial({
-          color: new THREE.Color(d.color),
-          transparent: true,
-          opacity: Math.min(1, d.life),
-          depthWrite: false,
-        }),
-      );
-      m.rotation.x = -Math.PI / 2;
-      m.position.set(d.pos.x, 2, d.pos.y);
-      this.scene.add(m);
-      this.decalMeshes.push(m);
-    }
-
-    // Traces
-    for (const t of this.traceLines) {
-      this.scene.remove(t);
-      disposeObject(t);
-    }
-    this.traceLines = [];
-    for (const t of fx.traces) {
-      const geo = new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(t.from.x, t.from.y, t.from.z ?? 0),
-        new THREE.Vector3(t.to.x, t.to.y, t.to.z ?? 0),
-      ]);
-      const line = new THREE.Line(
-        geo,
-        new THREE.LineBasicMaterial({
-          color: 0xffe6a0,
-          transparent: true,
-          opacity: Math.min(1, t.life * 10),
-        }),
-      );
-      this.scene.add(line);
-      this.traceLines.push(line);
     }
 
     // Camera + first-person viewmodel from local survivor
@@ -542,10 +472,36 @@ export class View3D {
       this.camera.position.set(local.pos.x, eye, local.pos.y);
       const euler = new THREE.Euler(this.pitch, this.yaw, 0, "YXZ");
       this.camera.quaternion.setFromEuler(euler);
+
+      // Walk bob follows how far the player actually moved this frame
+      const moved = Math.hypot(local.pos.x - this.lastEye.x, local.pos.y - this.lastEye.y);
+      this.lastEye.set(local.pos.x, local.pos.y);
+      const walking = moved > 0.2 && moved < 40 && local.height <= 0.01;
+      if (walking) this.bob += moved * 0.055;
+      this.bobAmount += ((walking ? 1 : 0) - this.bobAmount) * Math.min(1, dt * 8);
+
       this.syncViewmodel(local);
     } else {
       this.clearViewmodel();
     }
+
+    const muzzle = this.muzzlePosition();
+    if (local) {
+      if (muzzle && local.fireCooldown > this.lastCooldown + 0.001) {
+        this.effects.muzzleFlash(muzzle, 9);
+      }
+      this.lastCooldown = local.fireCooldown;
+    }
+    this.atmosphere.follow(this.camera.position);
+    this.effects.update(fx, dt, this.camera.position, muzzle);
+  }
+
+  private muzzlePosition(): THREE.Vector3 | null {
+    if (!this.viewmodel?.visible || this.viewmodelWeapon === "melee") return null;
+    this.camera.updateMatrixWorld(true);
+    return this.viewmodel.localToWorld(
+      (this.viewmodel.userData.muzzle as THREE.Vector3).clone(),
+    );
   }
 
   private syncViewmodel(local: Survivor): void {
@@ -561,6 +517,7 @@ export class View3D {
       this.viewmodel = makeViewmodel(local.weapon);
       this.viewmodelBasePos.copy(this.viewmodel.position);
       this.viewmodelBaseRot.copy(this.viewmodel.rotation);
+      setShadows(this.viewmodel, false);
       this.camera.add(this.viewmodel);
       this.viewmodelWeapon = local.weapon;
     }
@@ -581,9 +538,13 @@ export class View3D {
         ? (local.shoveCooldown - 0.55) / 0.3
         : 0;
     const reloadDip = local.reloadTimer > 0 ? 8 : 0;
+    const swayX = Math.cos(this.bob) * 0.7 * this.bobAmount;
+    const swayY =
+      -Math.abs(Math.sin(this.bob)) * 0.8 * this.bobAmount +
+      Math.sin(this.lastFrame / 700) * 0.15;
     this.viewmodel.position.set(
-      this.viewmodelBasePos.x + meleeKick * 4,
-      this.viewmodelBasePos.y - reloadDip + meleeKick * 6,
+      this.viewmodelBasePos.x + meleeKick * 4 + swayX,
+      this.viewmodelBasePos.y - reloadDip + meleeKick * 6 + swayY,
       this.viewmodelBasePos.z + kick - meleeKick * 10,
     );
     this.viewmodel.rotation.set(
@@ -602,7 +563,7 @@ export class View3D {
   }
 
   render(): void {
-    this.renderer.render(this.scene, this.camera);
+    this.atmosphere.render();
   }
 
   clearDynamic(): void {
@@ -626,6 +587,8 @@ export class View3D {
 
   dispose(): void {
     this.clearDynamic();
+    this.effects.clear();
+    this.atmosphere.dispose();
     this.renderer.dispose();
   }
 }
@@ -758,6 +721,20 @@ function makeFacadeBuilding(
     height,
   );
   group.add(roof);
+  // Darker base course and a mid-height ledge break up the flat faces
+  for (const [y, h, grow] of [
+    [0, 14, 3],
+    [55, 5, 4],
+  ] as const) {
+    group.add(
+      boxFromRect(
+        { x: w.x - grow, y: w.y - grow, w: w.w + grow * 2, h: w.h + grow * 2 },
+        h,
+        mats.plinth,
+        y,
+      ),
+    );
+  }
 
   const winMat = mats.window;
   const cx = w.x + w.w / 2;
@@ -779,6 +756,15 @@ function makeFacadeBuilding(
       const sFace = n.clone();
       sFace.position.z = w.y + w.h + 1.5;
       group.add(sFace);
+      for (const z of [w.y - 2, w.y + w.h + 2]) {
+        const sill = new THREE.Mesh(new THREE.BoxGeometry(winW + 8, 4, 8), mats.trim);
+        sill.position.set(wx, wy - winH / 2 - 2, z);
+        const lintel = sill.clone();
+        lintel.position.y = wy + winH / 2 + 2;
+        const mullion = new THREE.Mesh(new THREE.BoxGeometry(2, winH, 5), mats.trim);
+        mullion.position.set(wx, wy, z);
+        group.add(sill, lintel, mullion);
+      }
     }
     for (let c = 0; c < colsZ; c++) {
       const wz = w.y + 24 + c * ((w.h - 36) / Math.max(1, colsZ - 0.2));
@@ -788,6 +774,15 @@ function makeFacadeBuilding(
       const west = e.clone();
       west.position.x = w.x + w.w + 1.5;
       group.add(west);
+      for (const x of [w.x - 2, w.x + w.w + 2]) {
+        const sill = new THREE.Mesh(new THREE.BoxGeometry(8, 4, winW + 8), mats.trim);
+        sill.position.set(x, wy - winH / 2 - 2, wz);
+        const lintel = sill.clone();
+        lintel.position.y = wy + winH / 2 + 2;
+        const mullion = new THREE.Mesh(new THREE.BoxGeometry(5, winH, 2), mats.trim);
+        mullion.position.set(x, wy, wz);
+        group.add(sill, lintel, mullion);
+      }
     }
   }
 
@@ -952,37 +947,28 @@ function makeSkylineBlock(
   );
 }
 
-function makePalm(x: number, z: number): THREE.Group {
+function makePalm(x: number, z: number, mats: WallMats): THREE.Group {
   const g = new THREE.Group();
-  const trunkMat = new THREE.MeshStandardMaterial({
-    color: 0x6a5438,
-    roughness: 0.9,
-  });
-  const leafMat = new THREE.MeshStandardMaterial({
-    color: 0x3a6a38,
-    roughness: 0.85,
-  });
   const lean = ((x * 0.013 + z * 0.007) % 1) * 0.3 - 0.15;
-  const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(4, 7, 80, 6),
-    trunkMat,
-  );
-  trunk.position.set(x, 40, z);
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(4, 7, 100, 10), mats.trunk);
+  trunk.position.set(x, 50, z);
   trunk.rotation.z = lean;
   g.add(trunk);
-  for (let i = 0; i < 6; i++) {
-    const leaf = new THREE.Mesh(
-      new THREE.BoxGeometry(56, 3, 12),
-      leafMat,
-    );
-    const a = (i / 6) * Math.PI * 2;
-    leaf.position.set(
-      x + Math.cos(a) * 12 + lean * 30,
-      82,
-      z + Math.sin(a) * 12,
-    );
-    leaf.rotation.y = a;
-    leaf.rotation.z = -0.5;
+  const topX = x - Math.sin(lean) * 50;
+  for (let i = 0; i < 9; i++) {
+    // Tapered strip that arches up, then droops
+    const geo = new THREE.PlaneGeometry(70, 20, 8, 2);
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    for (let v = 0; v < pos.count; v++) {
+      const t = (pos.getX(v) + 35) / 70;
+      const across = pos.getY(v) * (1 - t * 0.9);
+      const rise = Math.sin(t * Math.PI * 0.8) * 16 - t * t * 20;
+      pos.setXYZ(v, t * 70, rise - Math.abs(across) * 0.35, across);
+    }
+    geo.computeVertexNormals();
+    const leaf = new THREE.Mesh(geo, mats.leaf);
+    leaf.position.set(topX, 98 + (i % 3) * 3, z);
+    leaf.rotation.y = (i / 9) * Math.PI * 2 + x;
     g.add(leaf);
   }
   return g;
@@ -993,19 +979,98 @@ function makeLabel(text: string): THREE.Sprite {
   c.width = 256;
   c.height = 64;
   const ctx = c.getContext("2d")!;
-  ctx.clearRect(0, 0, 256, 64);
-  ctx.fillStyle = "rgba(0,0,0,0.45)";
-  ctx.fillRect(20, 12, 216, 40);
-  ctx.fillStyle = "#f0f0f0";
-  ctx.font = "bold 28px sans-serif";
+  ctx.font = "700 28px 'Barlow Condensed', sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = "rgba(0,0,0,0.75)";
+  ctx.strokeText(text, 128, 32);
+  ctx.fillStyle = "#f0f0f0";
   ctx.fillText(text, 128, 32);
   const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
   const spr = new THREE.Sprite(mat);
   spr.scale.set(60, 15, 1);
   return spr;
+}
+
+function surface(
+  kind: SurfaceKind,
+  color: number,
+  roughness: number,
+  metalness = 0,
+): THREE.MeshStandardMaterial {
+  const map = surfaceTexture(kind);
+  return new THREE.MeshStandardMaterial({
+    color,
+    roughness,
+    metalness,
+    map,
+    bumpMap: map,
+    bumpScale: 1.5,
+  });
+}
+
+function setShadows(obj: THREE.Object3D, cast = true): void {
+  obj.traverse((child) => {
+    if (!(child instanceof THREE.Mesh) || child.userData.noShadow) return;
+    child.castShadow = cast;
+    child.receiveShadow = true;
+  });
+}
+
+function animateLegs(rec: MeshRecord, x: number, z: number, upright: boolean): void {
+  const legs = rec.mesh.userData.legs as THREE.Object3D[] | undefined;
+  if (!legs) return;
+  const moved = Math.hypot(x - rec.mesh.position.x, z - rec.mesh.position.z);
+  const walking = upright && moved > 0.15 && moved < 40;
+  if (walking) rec.stride = (rec.stride ?? 0) + moved * 0.11;
+  const swing = walking ? Math.sin(rec.stride!) * 0.65 : 0;
+  legs.forEach((leg, i) => {
+    leg.rotation.x = i % 2 ? -swing : swing;
+  });
+}
+
+/**
+ * Bake a static group into one mesh per material, with world-scale UVs so
+ * textures keep the same texel size on every box.
+ */
+function mergeByMaterial(root: THREE.Object3D, castShadow: boolean): THREE.Mesh[] {
+  const buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  root.updateMatrixWorld(true);
+  root.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return;
+    const geo = (child.geometry as THREE.BufferGeometry).clone();
+    geo.applyMatrix4(child.matrixWorld);
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    const normal = geo.attributes.normal as THREE.BufferAttribute;
+    const uv = geo.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      const nx = Math.abs(normal.getX(i));
+      const ny = Math.abs(normal.getY(i));
+      const nz = Math.abs(normal.getZ(i));
+      const u = nx > ny && nx > nz ? pos.getZ(i) : pos.getX(i);
+      const v = ny >= nx && ny >= nz ? pos.getZ(i) : pos.getY(i);
+      uv.setXY(i, u / 190, v / 190);
+    }
+    const material = child.material as THREE.Material;
+    const list = buckets.get(material);
+    if (list) list.push(geo);
+    else buckets.set(material, [geo]);
+  });
+  root.traverse((child) => {
+    if (child instanceof THREE.Mesh) child.geometry.dispose();
+  });
+  return [...buckets].map(([material, list]) => {
+    const mesh = new THREE.Mesh(mergeGeometries(list), material);
+    list.forEach((g) => g.dispose());
+    mesh.castShadow =
+      castShadow && !material.transparent && (material as THREE.MeshStandardMaterial).metalness < 0.8;
+    mesh.receiveShadow = true;
+    return mesh;
+  });
 }
 
 function disposeObject(obj: THREE.Object3D): void {
@@ -1016,7 +1081,7 @@ function disposeObject(obj: THREE.Object3D): void {
     if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
     else if (mat) {
       const m = mat as THREE.Material & { map?: THREE.Texture };
-      if (m.map) m.map.dispose();
+      if (m.map && !m.map.userData.shared) m.map.dispose();
       m.dispose();
     }
   });
