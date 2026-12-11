@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { glowTexture, surfaceTexture } from "./textures";
 import type { InfectedKind, ItemKind, WeaponId } from "./types";
 
 const gunMat = (color: number, rough = 0.55): THREE.MeshStandardMaterial =>
@@ -13,7 +15,8 @@ function box(
   y = 0,
   z = 0,
 ): THREE.Mesh {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  const bevel = Math.min(w, h, d) * 0.22;
+  const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, bevel), mat);
   m.position.set(x, y, z);
   return m;
 }
@@ -30,22 +33,73 @@ function cyl(
   ry = 0,
   rz = 0,
 ): THREE.Mesh {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, h, 8), mat);
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, h, 14), mat);
   m.position.set(x, y, z);
   m.rotation.set(rx, ry, rz);
   return m;
 }
 
+/** Lumpy organic mass for Flood growths. */
+function blob(
+  rx: number,
+  ry: number,
+  rz: number,
+  mat: THREE.Material,
+  x = 0,
+  y = 0,
+  z = 0,
+): THREE.Mesh {
+  const geo = new THREE.IcosahedronGeometry(1, 3);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const p = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    p.fromBufferAttribute(pos, i);
+    // Displacement depends only on direction, so shared vertices stay joined
+    const lump =
+      1 + 0.14 * Math.sin(p.x * 7 + p.y * 3) * Math.sin(p.z * 6 - p.y * 5);
+    pos.setXYZ(i, p.x * lump * rx, p.y * lump * ry, p.z * lump * rz);
+  }
+  geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  return m;
+}
+
+/** Leg that swings from the hip; View3D animates `userData.legs`. */
+function leg(
+  group: THREE.Group,
+  w: number,
+  h: number,
+  d: number,
+  mat: THREE.Material,
+  x: number,
+  boot?: THREE.Material,
+): void {
+  const hip = new THREE.Group();
+  hip.position.set(x, h, 0);
+  hip.add(box(w, h, d, mat, 0, -h / 2, 0));
+  if (boot) hip.add(box(w * 1.15, h * 0.28, d * 1.4, boot, 0, -h * 0.86, d * 0.15));
+  group.add(hip);
+  ((group.userData.legs ??= []) as THREE.Object3D[]).push(hip);
+}
+
 /** First-person gun from boxes/cylinders. Local +Z points toward the muzzle tip. */
-export function makeViewmodel(weapon: WeaponId): THREE.Group {
+export function makeViewmodel(weapon: WeaponId, hands = true): THREE.Group {
   const g = new THREE.Group();
   g.name = `vm-${weapon}`;
   const body = gunMat(0x2a2e32);
   const dark = gunMat(0x1a1c1e, 0.7);
   const accent = gunMat(0x4a5560);
 
-  // Shared right-hand block (simple shape)
-  g.add(box(5, 4, 7, dark, -2.5, -3.5, -2));
+  if (hands) {
+    const glove = new THREE.MeshStandardMaterial({ color: 0x3a3428, roughness: 0.85 });
+    const sleeve = new THREE.MeshStandardMaterial({ color: 0x3f4a34, roughness: 0.92 });
+    // Trigger hand and forearm running off the bottom of the screen
+    g.add(box(5.5, 5, 6, glove, -0.8, -4.5, -2.5));
+    const arm = box(5.5, 5.5, 18, sleeve, -2, -8, -13);
+    arm.rotation.set(-0.35, 0.12, 0);
+    g.add(arm);
+  }
 
   switch (weapon) {
     case "pistol": {
@@ -118,6 +172,10 @@ export function makeViewmodel(weapon: WeaponId): THREE.Group {
     }
   }
 
+  // Muzzle tip, read by View3D for flashes and tracers
+  const bounds = new THREE.Box3().setFromObject(g);
+  g.userData.muzzle = new THREE.Vector3(0, 1.5, bounds.max.z + 1);
+
   // Rest pose: bottom-right of FOV, muzzle along -camera Z (forward)
   g.scale.setScalar(1);
   g.rotation.set(0.08, Math.PI, 0.12);
@@ -127,7 +185,7 @@ export function makeViewmodel(weapon: WeaponId): THREE.Group {
 
 /** Smaller world-space gun parented to a survivor body. */
 export function makeWorldGun(weapon: WeaponId): THREE.Group {
-  const vm = makeViewmodel(weapon);
+  const vm = makeViewmodel(weapon, false);
   vm.scale.setScalar(0.55);
   vm.position.set(10, 22, 6);
   vm.rotation.set(0.15, Math.PI / 2, 0.05);
@@ -181,43 +239,71 @@ export function makePickupMesh(kind: ItemKind): THREE.Object3D {
     }
   }
 
+  // Soft halo so pickups read from a distance
+  const halo = new THREE.Mesh(
+    new THREE.PlaneGeometry(44, 44),
+    new THREE.MeshBasicMaterial({
+      map: glowTexture(),
+      color: kind === "medkit" ? 0x60ff90 : kind === "pills" ? 0x60b0ff : 0xffc860,
+      transparent: true,
+      opacity: 0.55,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  halo.rotation.x = -Math.PI / 2;
+  halo.position.y = 2.4;
+  halo.userData.noShadow = true;
+  group.add(halo);
+
   return group;
 }
 
-/** Blocky survivor body from boxes. */
+/** Survivor: team-coloured armour over dark fatigues. */
 export function makeCharacterBody(
   radius: number,
   height: number,
   color: string | number,
 ): THREE.Group {
   const group = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(color),
-    roughness: 0.85,
-  });
+  const std = (c: THREE.ColorRepresentation, roughness = 0.85, metalness = 0) =>
+    new THREE.MeshStandardMaterial({ color: c, roughness, metalness });
+  const armour = std(color, 0.6, 0.15);
+  const fatigues = std(0x3d4238, 0.95);
+  const skin = std(0xb98a68, 0.8);
+  const gear = std(0x23261f, 0.8, 0.1);
+  const visor = std(0x7fb8c8, 0.08, 0.9);
+
   const torsoH = height * 0.55;
   const legH = height * 0.35;
   const head = radius * 0.85;
-  group.add(box(radius * 1.4, torsoH, radius * 1.1, mat, 0, legH + torsoH / 2, 0));
-  group.add(box(radius * 0.55, legH, radius * 0.55, mat, -radius * 0.35, legH / 2, 0));
-  group.add(box(radius * 0.55, legH, radius * 0.55, mat, radius * 0.35, legH / 2, 0));
-  group.add(
-    box(head * 1.6, head * 1.6, head * 1.6, mat, 0, legH + torsoH + head * 0.7, 0),
-  );
-  group.add(
-    box(radius * 0.4, torsoH * 0.85, radius * 0.4, mat, -radius * 0.95, legH + torsoH * 0.55, 0),
-  );
-  group.add(
-    box(radius * 0.4, torsoH * 0.85, radius * 0.4, mat, radius * 0.95, legH + torsoH * 0.55, 0),
-  );
+  const headY = legH + torsoH + head * 0.7;
+  leg(group, radius * 0.55, legH, radius * 0.6, fatigues, -radius * 0.35, gear);
+  leg(group, radius * 0.55, legH, radius * 0.6, fatigues, radius * 0.35, gear);
+  group.add(box(radius * 1.35, torsoH, radius, fatigues, 0, legH + torsoH / 2, 0));
+  group.add(box(radius * 1.5, torsoH * 0.6, radius * 1.2, armour, 0, legH + torsoH * 0.65, 0));
+  group.add(box(radius * 1.4, torsoH * 0.12, radius * 1.1, gear, 0, legH + torsoH * 0.12, 0));
+  group.add(box(radius, torsoH * 0.6, radius * 0.55, gear, 0, legH + torsoH * 0.62, -radius * 0.78));
+  group.add(box(head * 1.35, head * 1.4, head * 1.35, skin, 0, headY, 0));
+  group.add(box(head * 1.65, head * 0.8, head * 1.65, armour, 0, headY + head * 0.6, 0));
+  group.add(box(head * 1.15, head * 0.26, head * 0.2, visor, 0, headY + head * 0.08, head * 0.66));
+  for (const side of [-1, 1] as const) {
+    group.add(box(radius * 0.55, radius * 0.45, radius * 0.7, armour, side * radius, legH + torsoH * 0.92, 0));
+    group.add(box(radius * 0.4, torsoH * 0.8, radius * 0.45, fatigues, side * radius * 0.97, legH + torsoH * 0.52, 0));
+    group.add(box(radius * 0.42, torsoH * 0.18, radius * 0.5, gear, side * radius * 0.97, legH + torsoH * 0.1, 0));
+  }
   return group;
 }
 
 function floodMat(color: number, rough = 0.78, metal = 0.05): THREE.MeshStandardMaterial {
+  const map = surfaceTexture("flesh");
   return new THREE.MeshStandardMaterial({
     color,
     roughness: rough,
     metalness: metal,
+    map,
+    bumpMap: map,
+    bumpScale: 2.5,
   });
 }
 
@@ -230,23 +316,23 @@ export function makeFloodBody(
   const group = new THREE.Group();
   group.name = `flood-${kind}`;
 
-  const flesh = floodMat(0x5a6b3a);
-  const membrane = floodMat(0x8a4a68, 0.55, 0.1);
+  const flesh = floodMat(0x77853f);
+  const membrane = floodMat(0xa85878, 0.4, 0.1);
   const bone = floodMat(0xc8c0a8, 0.65, 0.15);
-  const pod = floodMat(0x3a5030, 0.7);
-  const carapace = floodMat(0x4a5840, 0.6, 0.2);
+  const pod = floodMat(0x56703c, 0.45);
+  const carapace = floodMat(0x66704a, 0.5, 0.2);
   const glow = new THREE.MeshStandardMaterial({
-    color: 0x70a040,
-    roughness: 0.4,
-    metalness: 0.2,
-    emissive: 0x305018,
-    emissiveIntensity: 0.35,
+    color: 0x90c040,
+    roughness: 0.35,
+    metalness: 0.1,
+    emissive: 0x80d020,
+    emissiveIntensity: 1.5,
   });
 
   switch (kind) {
     case "infection": {
       const r = Math.max(radius, 7);
-      group.add(cyl(r * 0.85, r * 1.05, r * 1.6, membrane, 0, r * 1.1, 0));
+      group.add(blob(r, r * 0.85, r, membrane, 0, r * 1.2, 0));
       group.add(cyl(r * 0.45, r * 0.55, r * 0.9, glow, 0, r * 2.0, 0));
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2 + 0.4;
@@ -261,21 +347,21 @@ export function makeFloodBody(
       const legH = height * 0.22;
       const torsoH = height * 0.42;
       group.add(box(radius * 1.5, torsoH, radius * 1.6, carapace, 0, legH + torsoH / 2, 4));
-      group.add(box(radius * 0.45, legH, radius * 1.1, flesh, -radius * 0.45, legH / 2, 0));
-      group.add(box(radius * 0.45, legH, radius * 1.1, flesh, radius * 0.45, legH / 2, 0));
+      leg(group, radius * 0.45, legH, radius * 1.1, flesh, -radius * 0.45);
+      leg(group, radius * 0.45, legH, radius * 1.1, flesh, radius * 0.45);
       group.add(cyl(2.5, 1.2, height * 0.6, glow, 0, height * 0.72, -radius * 0.4, 0.55, 0, 0));
       group.add(box(radius * 0.4, radius * 0.35, radius * 2.2, bone, -radius, legH + torsoH * 0.5, radius));
       group.add(box(radius * 0.4, radius * 0.35, radius * 2.2, bone, radius, legH + torsoH * 0.5, radius));
-      group.add(box(radius * 1.2, radius * 0.8, radius * 1.1, pod, 0, legH + torsoH + 6, 2));
+      group.add(blob(radius * 0.65, radius * 0.5, radius * 0.6, pod, 0, legH + torsoH + 6, 2));
       break;
     }
     case "whip": {
       const legH = height * 0.32;
       const torsoH = height * 0.5;
       group.add(box(radius * 1.3, torsoH, radius * 1.1, flesh, 0, legH + torsoH / 2, 0));
-      group.add(box(radius * 0.5, legH, radius * 0.5, flesh, -radius * 0.35, legH / 2, 0));
-      group.add(box(radius * 0.5, legH, radius * 0.5, flesh, radius * 0.35, legH / 2, 0));
-      group.add(box(radius * 1.2, radius * 1.2, radius * 1.2, pod, 0, legH + torsoH + radius * 0.5, 0));
+      leg(group, radius * 0.5, legH, radius * 0.5, flesh, -radius * 0.35);
+      leg(group, radius * 0.5, legH, radius * 0.5, flesh, radius * 0.35);
+      group.add(blob(radius * 0.7, radius * 0.7, radius * 0.7, pod, 0, legH + torsoH + radius * 0.5, 0));
       group.add(
         cyl(2.2, 1.0, radius * 3.2, membrane, 0, legH + torsoH * 0.85, radius * 1.4, Math.PI / 2, 0, 0),
       );
@@ -286,14 +372,14 @@ export function makeFloodBody(
     }
     case "carrier": {
       const bodyR = radius * 1.35;
-      group.add(cyl(bodyR, bodyR * 1.1, height * 0.7, membrane, 0, height * 0.4, 0));
-      group.add(box(radius * 0.7, height * 0.25, radius * 0.7, flesh, -radius * 0.5, height * 0.12, 0));
-      group.add(box(radius * 0.7, height * 0.25, radius * 0.7, flesh, radius * 0.5, height * 0.12, 0));
-      group.add(cyl(6, 7, 10, glow, 0, height * 0.45, radius * 0.7));
+      group.add(blob(bodyR * 1.1, height * 0.38, bodyR * 1.1, membrane, 0, height * 0.46, 0));
+      leg(group, radius * 0.7, height * 0.25, radius * 0.7, flesh, -radius * 0.5);
+      leg(group, radius * 0.7, height * 0.25, radius * 0.7, flesh, radius * 0.5);
+      group.add(blob(6, 7, 5, glow, 0, height * 0.45, radius * 1.4));
       group.add(cyl(4, 5, 8, pod, -radius * 0.6, height * 0.55, radius * 0.4));
       group.add(cyl(4, 5, 8, pod, radius * 0.6, height * 0.55, radius * 0.4));
       group.add(cyl(3.5, 4, 7, pod, 0, height * 0.62, -radius * 0.35));
-      group.add(box(radius * 0.9, radius * 0.9, radius * 0.9, flesh, 0, height * 0.85, radius * 0.2));
+      group.add(blob(radius * 0.5, radius * 0.5, radius * 0.5, flesh, 0, height * 0.85, radius * 0.2));
       group.add(cyl(1.5, 0.8, height * 0.35, glow, 0, height * 1.05, -radius * 0.2, 0.5, 0, 0));
       break;
     }
@@ -301,8 +387,8 @@ export function makeFloodBody(
       const legH = height * 0.3;
       const torsoH = height * 0.5;
       group.add(box(radius * 1.4, torsoH, radius * 1.2, carapace, 0, legH + torsoH / 2, 0));
-      group.add(box(radius * 0.55, legH, radius * 0.6, flesh, -radius * 0.4, legH / 2, 0));
-      group.add(box(radius * 0.55, legH, radius * 0.6, flesh, radius * 0.4, legH / 2, 0));
+      leg(group, radius * 0.55, legH, radius * 0.6, flesh, -radius * 0.4);
+      leg(group, radius * 0.55, legH, radius * 0.6, flesh, radius * 0.4);
       // Spine launcher mound
       group.add(cyl(radius * 0.55, radius * 0.7, height * 0.28, pod, 0, legH + torsoH + 6, -radius * 0.15));
       group.add(cyl(2, 1.2, radius * 2.4, bone, 0, legH + torsoH + 10, radius * 0.8, Math.PI / 2.1, 0, 0));
@@ -315,8 +401,8 @@ export function makeFloodBody(
       const legH = height * 0.28;
       const torsoH = height * 0.55;
       group.add(box(radius * 1.8, torsoH, radius * 1.5, carapace, 0, legH + torsoH / 2, 0));
-      group.add(box(radius * 0.7, legH, radius * 0.8, flesh, -radius * 0.5, legH / 2, 0));
-      group.add(box(radius * 0.7, legH, radius * 0.8, flesh, radius * 0.5, legH / 2, 0));
+      leg(group, radius * 0.7, legH, radius * 0.8, flesh, -radius * 0.5);
+      leg(group, radius * 0.7, legH, radius * 0.8, flesh, radius * 0.5);
       group.add(cyl(radius * 0.7, radius * 0.9, height * 0.35, pod, 0, legH + torsoH + 8, -radius * 0.2));
       group.add(cyl(4, 2, height * 0.5, glow, 0, height * 0.95, -radius * 0.4, 0.35, 0, 0));
       for (const side of [-1, 1] as const) {
@@ -336,8 +422,8 @@ export function makeFloodBody(
       const legH = height * 0.32;
       const torsoH = height * 0.48;
       group.add(box(radius * 1.35, torsoH, radius * 1.05, flesh, 0, legH + torsoH / 2, 0));
-      group.add(box(radius * 0.5, legH, radius * 0.55, flesh, -radius * 0.35, legH / 2, 0));
-      group.add(box(radius * 0.5, legH, radius * 0.55, flesh, radius * 0.35, legH / 2, 0));
+      leg(group, radius * 0.5, legH, radius * 0.55, flesh, -radius * 0.35);
+      leg(group, radius * 0.5, legH, radius * 0.55, flesh, radius * 0.35);
       group.add(
         box(radius * 0.4, torsoH * 0.9, radius * 0.4, flesh, -radius * 0.95, legH + torsoH * 0.5, 0),
       );
@@ -347,11 +433,11 @@ export function makeFloodBody(
       group.add(
         cyl(2, 1, torsoH * 0.95, membrane, radius * 0.95, legH + torsoH * 0.55, 0, 0.25, 0, -0.2),
       );
-      group.add(box(radius * 1.0, radius * 0.85, radius * 0.95, pod, 0, legH + torsoH + radius * 0.35, 0));
+      group.add(blob(radius * 0.55, radius * 0.5, radius * 0.55, pod, 0, legH + torsoH + radius * 0.35, 0));
       group.add(
         cyl(2.2, 1.0, height * 0.42, glow, 0, legH + torsoH + radius * 0.9, -radius * 0.15, 0.45, 0, 0),
       );
-      group.add(cyl(4, 5, 6, membrane, 0, legH + torsoH * 0.55, radius * 0.45));
+      group.add(blob(radius * 0.5, radius * 0.42, radius * 0.3, membrane, 0, legH + torsoH * 0.55, radius * 0.48));
       break;
     }
   }
