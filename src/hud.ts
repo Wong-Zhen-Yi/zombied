@@ -1,6 +1,7 @@
 import { audioSettings, sfx } from "./audio";
 import type { Game } from "./game";
 import { grenadeCount } from "./grenades";
+import { gpuLabel, type GraphicsQuality } from "./gpu";
 import { GRENADE_ORDER, WEAPONS } from "./weapons";
 import type { GrenadeKind, WeaponId } from "./types";
 
@@ -95,6 +96,14 @@ export function bindHud(game: Game): void {
   const sfxVal = document.getElementById("sfx-vol-val")!;
   const calloutsInput = document.getElementById("callouts") as HTMLInputElement;
   const subtitleEl = document.getElementById("subtitle")!;
+  const gfxSelect = document.getElementById("gfx-quality") as HTMLSelectElement;
+  const gfxActive = document.getElementById("gfx-active")!;
+  const dynResInput = document.getElementById("dyn-res") as HTMLInputElement;
+  const showFpsInput = document.getElementById("show-fps") as HTMLInputElement;
+  const gpuInfoEl = document.getElementById("gpu-info")!;
+  const gpuWarn = document.getElementById("gpu-warn")!;
+  const fpsEl = document.getElementById("fps")!;
+  const gpuLostEl = document.getElementById("gpu-lost")!;
   const st = game.input.settings;
   // Slider 1–100 maps to 0.0002–0.006 rad/px; 25 ≈ default 0.0015
   sensInput.value = String(Math.round(((st.mouseSens - 0.0002) / 0.0058) * 99 + 1));
@@ -163,6 +172,35 @@ export function bindHud(game: Game): void {
     save();
   });
 
+  // Graphics (saved separately in this browser)
+  const view = game.view;
+  const gfx = view.graphics;
+  const gpu = view.gpu;
+  gpuInfoEl.textContent = `GPU: ${gpuLabel(gpu)} · ${gpu.webgl2 ? "WebGL 2" : "WebGL 1"} · ${gpu.tier}`;
+  gpuInfoEl.title = `${gpu.vendor} — ${gpu.renderer}`;
+  gpuWarn.classList.toggle("hidden", gpu.tier !== "software");
+  gfxSelect.value = gfx.quality;
+  dynResInput.checked = gfx.dynamicResolution;
+  showFpsInput.checked = gfx.showFps;
+  const showActive = () => {
+    gfxActive.textContent = gfx.quality === "auto" ? view.activeQuality : "";
+  };
+  showActive();
+  gfxSelect.addEventListener("change", () => {
+    gfx.quality = gfxSelect.value as GraphicsQuality;
+    view.saveGraphics();
+    showActive();
+  });
+  dynResInput.addEventListener("change", () => {
+    gfx.dynamicResolution = dynResInput.checked;
+    view.saveGraphics();
+  });
+  showFpsInput.addEventListener("change", () => {
+    gfx.showFps = showFpsInput.checked;
+    view.saveGraphics();
+  });
+  let fpsShown = 0;
+
   // Controller Start / A on menus presses the visible button
   game.input.onMenuButton = () => {
     const phase = game.phase;
@@ -212,6 +250,13 @@ export function bindHud(game: Game): void {
     const home = data.phase === "paused" ? settingsPause : settingsHome;
     if (settingsEl.parentElement !== home) home.appendChild(settingsEl);
     pauseScreen.classList.toggle("hidden", data.phase !== "paused");
+    gpuLostEl.classList.toggle("hidden", !view.contextLost);
+    fpsEl.classList.toggle("hidden", !gfx.showFps);
+    if (gfx.showFps && performance.now() - fpsShown > 250) {
+      fpsShown = performance.now();
+      const pct = Math.round(view.renderScale * 100);
+      fpsEl.textContent = `${Math.round(view.fps)} fps${gfx.dynamicResolution && pct < 100 ? ` · ${pct}%` : ""}`;
+    }
     crosshair.classList.toggle("ads", (data.ads ?? 0) > 0.5);
     takeoverBtn.textContent = `AI takeover: ${data.autopilot ? "on" : "off"}`;
     takeoverBtn.setAttribute("aria-pressed", String(data.autopilot));

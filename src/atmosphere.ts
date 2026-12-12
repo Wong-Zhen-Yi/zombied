@@ -4,6 +4,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import type { QualityProfile } from "./gpu";
 
 const SUN_DIR = new THREE.Vector3(-0.5, 0.6, 0.45).normalize();
 const HORIZON = new THREE.Color(0xd9c6ab);
@@ -102,6 +103,9 @@ export class Atmosphere {
   private lightUp = new THREE.Vector3();
   private focus = new THREE.Vector3();
   private renderer: THREE.WebGLRenderer;
+  private scene: THREE.Scene;
+  private bloom: UnrealBloomPass;
+  private shadowMapSize = SHADOW_MAP;
 
   constructor(
     renderer: THREE.WebGLRenderer,
@@ -109,6 +113,7 @@ export class Atmosphere {
     camera: THREE.PerspectiveCamera,
   ) {
     this.renderer = renderer;
+    this.scene = scene;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = true;
@@ -150,7 +155,8 @@ export class Atmosphere {
     });
     this.composer = new EffectComposer(renderer, target);
     this.composer.addPass(new RenderPass(scene, camera));
-    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.4, 0.45, 1.15));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.4, 0.45, 1.15);
+    this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.composer.addPass(new ShaderPass(gradeShader));
   }
@@ -160,10 +166,40 @@ export class Atmosphere {
     this.composer.setSize(w, h);
   }
 
+  /** Apply a graphics preset: shadows, shadow resolution, MSAA and bloom. */
+  applyQuality(q: QualityProfile): void {
+    const shadow = this.sun.shadow;
+    const shadowsChanged = this.renderer.shadowMap.enabled !== q.shadows;
+    this.renderer.shadowMap.enabled = q.shadows;
+    this.sun.castShadow = q.shadows;
+    if (q.shadowMapSize !== this.shadowMapSize) {
+      this.shadowMapSize = q.shadowMapSize;
+      shadow.mapSize.set(q.shadowMapSize, q.shadowMapSize);
+      shadow.map?.dispose();
+      shadow.map = null;
+    }
+    // Shadow on/off changes shader programs; recompile materials once
+    if (shadowsChanged) {
+      this.scene.traverse((o) => {
+        const m = (o as THREE.Mesh).material;
+        if (Array.isArray(m)) for (const x of m) x.needsUpdate = true;
+        else if (m) m.needsUpdate = true;
+      });
+    }
+    const samples = Math.min(q.msaa, this.renderer.capabilities.maxSamples);
+    for (const rt of [this.composer.renderTarget1, this.composer.renderTarget2]) {
+      if (rt.samples !== samples) {
+        rt.samples = samples;
+        rt.dispose(); // reallocated on next use with the new sample count
+      }
+    }
+    this.bloom.enabled = q.bloom;
+  }
+
   follow(eye: THREE.Vector3): void {
     this.sky.position.copy(eye);
     // Snap to shadow texels so edges do not shimmer while walking
-    const texel = (SHADOW_HALF * 2) / SHADOW_MAP;
+    const texel = (SHADOW_HALF * 2) / this.shadowMapSize;
     const r = Math.round(eye.dot(this.lightRight) / texel) * texel;
     const u = Math.round(eye.dot(this.lightUp) / texel) * texel;
     this.focus
