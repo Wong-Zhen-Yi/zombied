@@ -901,6 +901,7 @@ export class ParasiteBody extends THREE.Group {
       lash: 0, lashTarget: new THREE.Vector3(), charge: 0, swell: 0,
     };
     this.membrane = mats.membrane.clone();
+    this.membrane.userData.shared = false; // one per instance, so View3D disposes it
     this.membrane.onBeforeCompile = membraneRim;
     this.membrane.color.offsetHSL((rnd() - 0.5) * 0.05, 0, 0);
     this.glowBase = 0.8 + rnd() * 0.4;

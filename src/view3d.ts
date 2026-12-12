@@ -488,7 +488,9 @@ export class View3D {
         }
         rec.gun = weapon ? makeWorldGun(weapon) : undefined;
         if (rec.gun) {
-          rec.gun.position.set(inf.radius * 0.85, FLOOD_HEIGHT[inf.kind] * 0.59, 9);
+          const mount = rec.mesh.userData.gunMount as THREE.Vector3 | undefined;
+          if (mount) rec.gun.position.copy(mount);
+          else rec.gun.position.set(inf.radius * 0.85, FLOOD_HEIGHT[inf.kind] * 0.59, 9);
           rec.gun.rotation.set(0, 0, -0.16);
           setShadows(rec.gun);
           rec.mesh.add(rec.gun);
@@ -1242,7 +1244,8 @@ function animateLegs(rec: MeshRecord, x: number, z: number, upright: boolean): v
   const moved = Math.hypot(x - rec.mesh.position.x, z - rec.mesh.position.z);
   const walking = upright && moved > 0.15 && moved < 40;
   if (walking) rec.stride = (rec.stride ?? 0) + moved * 0.11;
-  const swing = walking ? Math.sin(rec.stride!) * 0.65 : 0;
+  const reach = (rec.mesh.userData.swing as number | undefined) ?? 0.65;
+  const swing = walking ? Math.sin(rec.stride!) * reach : 0;
   legs.forEach((leg, i) => {
     leg.rotation.x = i % 2 ? -swing : swing;
   });
@@ -1291,10 +1294,11 @@ function mergeByMaterial(root: THREE.Object3D, castShadow: boolean): THREE.Mesh[
 function disposeObject(obj: THREE.Object3D): void {
   obj.traverse((child) => {
     const mesh = child as THREE.Mesh;
-    if (mesh.geometry) mesh.geometry.dispose();
+    if ((child as THREE.SkinnedMesh).isSkinnedMesh) (child as THREE.SkinnedMesh).skeleton.dispose();
+    if (mesh.geometry && !mesh.geometry.userData.shared) mesh.geometry.dispose();
     const mat = mesh.material;
     if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
-    else if (mat) {
+    else if (mat && !mat.userData.shared) {
       const m = mat as THREE.Material & { map?: THREE.Texture };
       if (m.map && !m.map.userData.shared) m.map.dispose();
       m.dispose();

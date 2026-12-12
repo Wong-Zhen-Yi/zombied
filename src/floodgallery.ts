@@ -3,7 +3,10 @@
 import * as THREE from "three";
 import { makeFloodBody } from "./shapes";
 import { FLOOD_HEIGHT, zonesFor } from "./hitzones";
+import { loadCombatForm } from "./combatform";
 import type { InfectedKind } from "./types";
+
+await loadCombatForm();
 
 const ALL: [InfectedKind, number][] = [
   ["infection", 7], ["combat", 12], ["stalker", 13], ["whip", 14], ["ranged", 15], ["carrier", 20], ["pure", 30],
