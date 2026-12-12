@@ -6,6 +6,9 @@ import {
   createFx,
   finishHeal,
   finishReload,
+  infectedHitCenterY,
+  infectedHitRadius,
+  pinnedBySpore,
   shove,
   startReload,
   throwUtility,
@@ -23,6 +26,7 @@ import { Input } from "./input";
 import {
   allWalls,
   createOutskirtsLevel,
+  losClear,
   pointInRect,
   resolveCircleWalls,
   separateSurvivors,
@@ -41,6 +45,17 @@ import type {
 import { WEAPON_ORDER, WEAPONS } from "./weapons";
 
 const MOVE_SPEED = 195;
+/** How far the eye drops when fully crouched. */
+const CROUCH_DROP = 20;
+/** Delay between ending a sprint and being able to fire (sprint-to-fire). */
+const SPRINT_OUT_TIME = 0.14;
+/** Controller rumble per shot: strong, weak, milliseconds. */
+const RUMBLE: Partial<Record<WeaponId, [number, number, number]>> = {
+  pistol: [0.15, 0.35, 60],
+  smg: [0.08, 0.3, 45],
+  shotgun: [0.7, 0.5, 140],
+  rifle: [0.15, 0.35, 50],
+};
 const SPRINT_MULT = 1.65;
 const JUMP_SPEED = 290;
 const GRAVITY = 820;
@@ -58,6 +73,14 @@ export class Game {
   fx: CombatFx = createFx();
   prompt = "";
   private floodConverted = new Set<string>();
+  private crouchToggled = false;
+  private sprintLatch = false;
+  private sprinting = false;
+  private sprintOut = 0;
+  private jumpEatenByStand = false;
+  /** Something usable was in reach last frame (controller X = use, not reload). */
+  private useContext = false;
+  private lastPlayerHealth = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -90,11 +113,25 @@ export class Game {
       player.pitch = -0.12;
       this.view.setLook(player.facing, player.pitch);
     }
+    this.crouchToggled = false;
+    this.sprintLatch = false;
+    this.sprinting = false;
+    this.sprintOut = 0;
+    this.useContext = false;
+    this.lastPlayerHealth = 0;
+    // The button that started the game mustn't also pause or jump
+    this.input.consume("pause");
+    this.input.consume("jump");
     this.input.requestLock();
   }
 
   update(dt: number): void {
     this.input.poll(dt);
+    if (this.phase === "playing" && this.input.pressed("pause")) {
+      this.pause();
+    } else if (this.phase === "paused" && this.input.pressed("pause")) {
+      this.resume();
+    }
     if (this.phase !== "playing") {
       this.input.endFrame();
       return;
@@ -147,6 +184,15 @@ export class Game {
 
     this.handlePlayer(player, walls, dt);
     this.handleInteract(player);
+    this.useContext = this.prompt !== "";
+
+    // Rumble when the player takes damage
+    const health = player.hp + player.shield + player.tempHp;
+    if (health < this.lastPlayerHealth - 0.5) {
+      const lost = this.lastPlayerHealth - health;
+      this.input.rumble(Math.min(1, lost / 25), Math.min(1, lost / 15), 160);
+    }
+    this.lastPlayerHealth = health;
 
     const calledHelp = player.callHelpTimer > 0;
     updateSurvivorBots(
@@ -167,7 +213,7 @@ export class Game {
         s.reviveProgress = 0;
         continue;
       }
-      if (reviver.isPlayer && !this.input.down("KeyE")) {
+      if (reviver.isPlayer && !this.useHeld()) {
         s.beingRevivedBy = null;
         s.reviveProgress = 0;
         continue;
@@ -238,36 +284,156 @@ export class Game {
     this.input.endFrame();
   }
 
+  /** Use/interact held: E/F, or controller X while something is in reach. */
+  private useHeld(): boolean {
+    return (
+      this.input.held("use") ||
+      (this.input.held("useOrReload") && this.useContext)
+    );
+  }
+
+  private usePressed(): boolean {
+    return (
+      this.input.pressed("use") ||
+      (this.input.pressed("useOrReload") && this.useContext)
+    );
+  }
+
+  private reloadPressed(): boolean {
+    return (
+      this.input.pressed("reload") ||
+      (this.input.pressed("useOrReload") && !this.useContext)
+    );
+  }
+
+  pause(): void {
+    if (this.phase !== "playing") return;
+    this.phase = "paused";
+    this.input.exitLock();
+  }
+
+  resume(): void {
+    if (this.phase !== "paused") return;
+    this.phase = "playing";
+    this.input.requestLock();
+  }
+
+  /**
+   * Controller aim assist: returns a look-speed scale (slowdown while the
+   * crosshair is over a target) and, on aim-down-sights, nudges toward the
+   * nearest target.
+   */
+  private aimAssist(player: Survivor, eyeY: number, adsPressed: boolean): number {
+    const s = this.input.settings;
+    if (!s.aimAssist || this.input.lastDevice !== "pad") return 1;
+    const aimYaw = player.facing;
+    const aimPitch = player.pitch + player.recoil;
+    let best: { dYaw: number; dPitch: number; ang: number; window: number } | null = null;
+    for (const inf of this.infected) {
+      if (inf.state === "dead" || inf.state === "exploded") continue;
+      const dx = inf.pos.x - player.pos.x;
+      const dz = inf.pos.y - player.pos.y;
+      const horiz = Math.hypot(dx, dz);
+      if (horiz > 900 || horiz < 1) continue;
+      const dy = infectedHitCenterY(inf) - eyeY;
+      const yaw = Math.atan2(-dx, -dz);
+      const pitch = Math.atan2(dy, horiz);
+      let dYaw = yaw - aimYaw;
+      dYaw = Math.atan2(Math.sin(dYaw), Math.cos(dYaw));
+      const dPitch = pitch - aimPitch;
+      const ang = Math.hypot(dYaw, dPitch);
+      const d3 = Math.hypot(horiz, dy);
+      const window = Math.atan2(infectedHitRadius(inf) * 3, d3);
+      if (ang > window * 1.8) continue;
+      if (!losClear(player.pos, inf.pos, allWalls(this.level))) continue;
+      if (!best || ang / window < best.ang / best.window) {
+        best = { dYaw, dPitch, ang, window };
+      }
+    }
+    if (!best) return 1;
+    if (adsPressed && best.ang < best.window * 1.8) {
+      // Snap most of the way onto the target when you pull aim
+      player.facing += best.dYaw * 0.65;
+      player.pitch = clamp(player.pitch + best.dPitch * 0.65, -1.55, 1.55);
+    }
+    return best.ang < best.window ? 0.5 : 0.75;
+  }
+
   handlePlayer(
     player: Survivor,
     walls: ReturnType<typeof allWalls>,
     dt: number,
   ): void {
     if (player.state === "dead") return;
+    const input = this.input;
+    const grounded = player.height <= 0.01;
 
-    // Look (mouse + right stick; sensitivity applied in Input)
-    player.facing += this.input.look.yaw;
-    player.pitch = clamp(player.pitch + this.input.look.pitch, -1.4, 1.4);
+    // --- Stance: crouch (C toggles, Ctrl holds, controller B toggles) ---
+    if (input.pressed("crouchToggle")) this.crouchToggled = !this.crouchToggled;
+    if (input.pressed("sprint")) this.crouchToggled = false;
+    if (input.pressed("jump") && player.crouch > 0.5) {
+      // Modern behaviour: jump from crouch stands you up first
+      this.crouchToggled = false;
+      this.jumpEatenByStand = true;
+    }
+    const crouchWanted =
+      player.state === "alive" && (this.crouchToggled || input.held("crouchHold"));
+    player.crouch += ((crouchWanted ? 1 : 0) - player.crouch) * Math.min(1, dt * 12);
+
+    // --- Aim down sights (RMB / LT) ---
+    const adsWanted =
+      player.state === "alive" && input.held("ads") && !this.sprinting;
+    const adsPressed = input.pressed("ads");
+    player.ads += ((adsWanted ? 1 : 0) - player.ads) * Math.min(1, dt * 14);
+    if (player.ads < 0.01) player.ads = 0;
+
+    // --- Look ---
+    const eyeY = EYE_HEIGHT - player.crouch * CROUCH_DROP + player.height;
+    const adsScale = 1 - (1 - input.settings.adsMult) * player.ads;
+    const assist = this.aimAssist(player, eyeY, adsPressed && adsWanted);
+    player.facing += input.mouseLook.yaw * adsScale + input.stickLook.yaw * adsScale * assist;
+    player.pitch = clamp(
+      player.pitch +
+        input.mouseLook.pitch * adsScale +
+        input.stickLook.pitch * adsScale * assist,
+      -1.55,
+      1.55,
+    );
     this.view.setLook(player.facing, player.pitch + player.recoil);
 
     if (player.state === "incap") {
-      if (this.input.pressed("Space")) player.callHelpTimer = 3;
+      this.sprinting = false;
+      if (input.pressed("jump") || input.pressed("callHelp")) player.callHelpTimer = 3;
       return;
     }
 
     if (player.pinnedBy || player.smokedBy) {
-      if (this.input.pressed("Space")) player.callHelpTimer = 4;
+      this.sprinting = false;
+      if (input.pressed("jump") || input.pressed("callHelp")) player.callHelpTimer = 4;
+      // A spore on you can be shot or meleed off; you just can't walk away
+      if (pinnedBySpore(player, this.infected)) {
+        if (input.pressed("melee")) {
+          shove(player, walls, this.infected, this.survivors, this.fx);
+        }
+        if (this.reloadPressed()) startReload(player);
+        this.handleFire(player, eyeY);
+      }
       return;
     }
 
+    // --- Movement input (keyboard + left stick) ---
+    let mx = 0;
+    let mz = 0;
+    if (input.held("moveF")) mz -= 1;
+    if (input.held("moveB")) mz += 1;
+    if (input.held("moveL")) mx -= 1;
+    if (input.held("moveR")) mx += 1;
+    mx += input.move.x;
+    mz -= input.move.y;
+    const analog = Math.min(1, Math.hypot(mx, mz));
+
     if (player.healTimer > 0) {
-      if (
-        this.input.down("KeyW") ||
-        this.input.down("KeyA") ||
-        this.input.down("KeyS") ||
-        this.input.down("KeyD") ||
-        Math.hypot(this.input.move.x, this.input.move.y) > 0.3
-      ) {
+      if (analog > 0.3) {
         player.healTimer = 0;
         player.healTarget = null;
       } else {
@@ -275,12 +441,11 @@ export class Game {
       }
     }
 
-    // Jump (Space) when grounded
-    const grounded = player.height <= 0.01;
+    // --- Jump ---
     if (grounded) {
       player.height = 0;
       player.velY = 0;
-      if (this.input.pressed("Space")) {
+      if (input.pressed("jump") && !this.jumpEatenByStand) {
         player.velY = JUMP_SPEED;
         player.height = 0.02;
       }
@@ -292,24 +457,35 @@ export class Game {
         player.velY = 0;
       }
     }
+    this.jumpEatenByStand = false;
 
-    // WASD relative to yaw; Shift = sprint while moving forward on ground
-    let mx = 0;
-    let mz = 0;
-    if (this.input.down("KeyW") || this.input.down("ArrowUp")) mz -= 1;
-    if (this.input.down("KeyS") || this.input.down("ArrowDown")) mz += 1;
-    if (this.input.down("KeyA") || this.input.down("ArrowLeft")) mx -= 1;
-    if (this.input.down("KeyD") || this.input.down("ArrowRight")) mx += 1;
-    // Left stick (analog: partial tilt walks slower)
-    mx += this.input.move.x;
-    mz -= this.input.move.y;
-    const analog = Math.min(1, Math.hypot(mx, mz));
-    const sprinting =
+    // --- Sprint: Shift held, or L3 toggles until you stop moving forward ---
+    const forwardish = analog > 0.5 && mz < -0.5 * Math.hypot(mx, mz);
+    if (input.pressed("sprint") && input.lastDevice === "pad") {
+      this.sprintLatch = !this.sprintLatch;
+    }
+    if (!forwardish) this.sprintLatch = false;
+    const firingIntent = input.held("fire") || input.held("ads");
+    if (firingIntent || input.pressed("melee") || player.reloadTimer > 0) {
+      this.sprintLatch = false;
+    }
+    const wantSprint =
+      forwardish &&
       grounded &&
-      mz < 0 &&
-      (this.input.down("ShiftLeft") || this.input.down("ShiftRight"));
+      !firingIntent &&
+      player.reloadTimer <= 0 &&
+      (input.held("sprint") && input.lastDevice === "mouse" || this.sprintLatch);
+    if (this.sprinting && !wantSprint) this.sprintOut = SPRINT_OUT_TIME;
+    this.sprinting = wantSprint;
+    if (wantSprint) this.crouchToggled = false;
+    this.sprintOut = Math.max(0, this.sprintOut - dt);
+
     const speed =
-      MOVE_SPEED * (sprinting ? SPRINT_MULT : 1) * (grounded ? 1 : 0.85);
+      MOVE_SPEED *
+      (this.sprinting ? SPRINT_MULT : 1) *
+      (grounded ? 1 : 0.85) *
+      (1 - 0.45 * player.ads) *
+      (1 - 0.45 * player.crouch);
     if (mx || mz) {
       const len = Math.hypot(mx, mz);
       mx = (mx / len) * analog;
@@ -339,66 +515,73 @@ export class Game {
     player.pos.y = resolved.y;
     separateSurvivors(this.survivors, walls);
 
-    if (this.input.pressed("Digit1")) this.swapWeapon(player, WEAPON_ORDER[0]!);
-    if (this.input.pressed("Digit2")) this.swapWeapon(player, WEAPON_ORDER[1]!);
-    if (this.input.pressed("Digit3")) this.swapWeapon(player, WEAPON_ORDER[2]!);
-    if (this.input.pressed("Digit4")) this.swapWeapon(player, WEAPON_ORDER[3]!);
-    if (this.input.weaponCycle !== 0) {
+    // --- Weapons ---
+    const slots = ["weapon1", "weapon2", "weapon3", "weapon4"] as const;
+    slots.forEach((a, i) => {
+      if (input.pressed(a)) this.swapWeapon(player, WEAPON_ORDER[i]!);
+    });
+    let cycle = input.wheel;
+    if (input.pressed("nextWeapon")) cycle += 1;
+    if (input.pressed("prevWeapon")) cycle -= 1;
+    if (cycle !== 0) {
       const i = WEAPON_ORDER.indexOf(player.weapon);
       const n = WEAPON_ORDER.length;
-      const next = (((i < 0 ? 0 : i) + this.input.weaponCycle) % n + n) % n;
+      const next = (((i < 0 ? 0 : i) + cycle) % n + n) % n;
       this.swapWeapon(player, WEAPON_ORDER[next]!);
     }
-    if (this.input.pressed("KeyR")) startReload(player);
-    if (this.input.pressed("KeyF")) {
+    if (this.reloadPressed()) startReload(player);
+    if (input.pressed("melee")) {
       shove(player, walls, this.infected, this.survivors, this.fx);
+      input.rumble(0.35, 0.2, 90);
     }
-    if (this.input.pressed("KeyQ")) useMedkit(player, this.fx);
-    if (this.input.pressed("KeyG")) usePills(player, this.fx);
+    if (input.pressed("medkit")) useMedkit(player, this.fx);
+    if (input.pressed("pills")) usePills(player, this.fx);
 
     const aimDist = 400;
     const aimPoint = {
       x: player.pos.x + -Math.sin(player.facing) * aimDist,
       y: player.pos.y + -Math.cos(player.facing) * aimDist,
     };
-    if (this.input.pressed("KeyC") && player.pipes > 0) {
+    if (input.pressed("lethal") && player.pipes > 0) {
       throwUtility(player, "pipe", aimPoint, this.projectiles);
     }
-    if (this.input.pressed("KeyV") && player.molotovs > 0) {
+    if (input.pressed("tactical") && player.molotovs > 0) {
       throwUtility(player, "molotov", aimPoint, this.projectiles);
     }
-    if (this.input.pressed("KeyT")) player.callHelpTimer = 3;
+    if (input.pressed("callHelp")) player.callHelpTimer = 3;
 
-    const eyeY = EYE_HEIGHT + player.height;
+    this.handleFire(player, eyeY);
+  }
+
+  handleFire(player: Survivor, eyeY: number): void {
+    // Can't shoot mid-sprint or in the brief sprint-to-fire transition
+    if (this.sprinting || this.sprintOut > 0) return;
+    const walls = allWalls(this.level);
     const weapon = WEAPONS[player.weapon];
     const wantsFire = weapon.automatic
-      ? this.input.fireHeld()
-      : this.input.firePressed();
+      ? this.input.held("fire")
+      : this.input.pressed("fire");
     // Up to a few shots per frame so fast guns keep their rate at low FPS
     for (let shot = 0; wantsFire && shot < 4 && player.fireCooldown <= 0; shot++) {
       const magBefore = player.mag;
-      {
-        tryFire(
-          player,
-          {
-            mode: "fps",
-            origin: {
-              x: player.pos.x,
-              y: eyeY,
-              z: player.pos.y,
-            },
-            yaw: player.facing,
-            pitch: player.pitch + player.recoil,
-          },
-          walls,
-          this.infected,
-          this.survivors,
-          this.fx,
-          true,
-        );
-        this.view.setLook(player.facing, player.pitch + player.recoil);
-      }
+      tryFire(
+        player,
+        {
+          mode: "fps",
+          origin: { x: player.pos.x, y: eyeY, z: player.pos.y },
+          yaw: player.facing,
+          pitch: player.pitch + player.recoil,
+        },
+        walls,
+        this.infected,
+        this.survivors,
+        this.fx,
+        true,
+      );
+      this.view.setLook(player.facing, player.pitch + player.recoil);
       if (player.mag === magBefore) break; // didn't fire (empty, reloading…)
+      const r = RUMBLE[player.weapon] ?? [0.2, 0.3, 60];
+      this.input.rumble(r[0], r[1], r[2]);
       if (!weapon.automatic) break;
     }
   }
@@ -431,7 +614,7 @@ export class Game {
     );
     if (downed) {
       this.prompt = `Hold E — Revive ${downed.name}`;
-      if (this.input.down("KeyE")) {
+      if (this.useHeld()) {
         if (downed.beingRevivedBy !== player.id) beginRevive(player, downed);
       } else if (downed.beingRevivedBy === player.id) {
         downed.beingRevivedBy = null;
@@ -452,7 +635,7 @@ export class Game {
               : p.kind === "pipe"
                 ? "Press E — Take Pipe Bomb"
                 : "Press E — Take Molotov";
-      if (this.input.pressed("KeyE") && !downed) {
+      if (this.usePressed() && !downed) {
         let took = false;
         if (p.kind === "ammo") {
           // Ammo piles top up every carried gun to full reserve
@@ -586,6 +769,8 @@ export class Game {
       phase: this.phase,
       weaponOrder: WEAPON_ORDER,
       pointerLocked: this.input.controlling,
+      device: this.input.lastDevice,
+      ads: player?.ads ?? 0,
       hitMarker: this.fx.hitMarker,
       bloom: player?.bloom ?? 0,
     };

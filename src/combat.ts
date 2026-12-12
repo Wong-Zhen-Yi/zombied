@@ -67,7 +67,9 @@ export function tryFire(
   friendlyFire = true,
 ): void {
   if (shooter.state !== "alive") return;
-  if (shooter.pinnedBy || shooter.smokedBy) return;
+  // A latched infection spore doesn't stop you shooting it off; bigger pins do
+  if (shooter.smokedBy) return;
+  if (shooter.pinnedBy && !pinnedBySpore(shooter, infected)) return;
   if (shooter.healTimer > 0) return;
   if (shooter.reloadTimer > 0) return;
   if (shooter.fireCooldown > 0) return;
@@ -94,7 +96,9 @@ export function tryFire(
   const moving =
     Math.hypot(shooter.vel.x, shooter.vel.y) > 40 || shooter.height > 2;
   const moveBloom = moving ? 0.018 : 0;
-  const spread = weapon.spread + shooter.bloom + moveBloom;
+  // Aiming down sights and crouching tighten the cone
+  const stance = (1 - 0.6 * shooter.ads) * (1 - 0.25 * shooter.crouch);
+  const spread = (weapon.spread + shooter.bloom + moveBloom * (1 - 0.7 * shooter.ads)) * stance;
 
   const fireAim: FireAim =
     "mode" in (aim as FireAim)
@@ -126,11 +130,20 @@ export function tryFire(
     baseYaw = fireAim.yaw;
     basePitch = fireAim.pitch;
   } else {
-    origin = { x: shooter.pos.x, y: 48, z: shooter.pos.y };
+    origin = { x: shooter.pos.x, y: 44, z: shooter.pos.y };
     const dx = fireAim.aim.x - shooter.pos.x;
     const dz = fireAim.aim.y - shooter.pos.y;
     baseYaw = Math.atan2(-dx, -dz);
-    basePitch = 0;
+    // Bots aim at the target's body height, not straight ahead at eye level
+    // (a level ray passed over every short Flood form).
+    const target = infected.find(
+      (i) =>
+        i.state !== "dead" &&
+        i.state !== "exploded" &&
+        Math.hypot(i.pos.x - fireAim.aim.x, i.pos.y - fireAim.aim.y) < 24,
+    );
+    const aimY = target ? infectedHitCenterY(target) : 30;
+    basePitch = Math.atan2(aimY - origin.y, Math.max(1, Math.hypot(dx, dz)));
   }
 
   let scoredHit = false;
@@ -177,10 +190,10 @@ export function tryFire(
       if (inf.state === "dead" || inf.state === "exploded") continue;
       const chest = {
         x: inf.pos.x,
-        y: inf.kind === "pure" ? 42 : inf.kind === "infection" ? 18 : 30,
+        y: infectedHitCenterY(inf),
         z: inf.pos.y,
       };
-      const t = raySphereT(origin, end, chest, inf.radius * 1.1);
+      const t = raySphereT(origin, end, chest, infectedHitRadius(inf));
       if (t !== null && t < bestT) {
         bestT = t;
         hitInf = inf;
@@ -233,6 +246,27 @@ export function tryFire(
   }
 }
 
+/** Hit-sphere centre height, matched to each form's model. */
+export function infectedHitCenterY(inf: Infected): number {
+  if (inf.kind === "pure") return 42;
+  // Spore body sits at ~1.2 × radius (blob) up to ~2.4 × radius (glow)
+  if (inf.kind === "infection") return Math.max(inf.radius, 7) * 1.4;
+  return 30;
+}
+
+/** Hit-sphere radius; spores get a generous one so they're fair to hit. */
+export function infectedHitRadius(inf: Infected): number {
+  if (inf.kind === "infection") return Math.max(inf.radius * 1.7, 12);
+  return inf.radius * 1.1;
+}
+
+/** Is this survivor held by a small infection spore (which they can fight off)? */
+export function pinnedBySpore(s: Survivor, infected: Infected[]): Infected | null {
+  if (!s.pinnedBy) return null;
+  const inf = infected.find((i) => i.id === s.pinnedBy);
+  return inf && inf.kind === "infection" && inf.state !== "dead" ? inf : null;
+}
+
 /** Halo-style melee: lunge + hard hit. */
 export function shove(
   survivor: Survivor,
@@ -242,7 +276,20 @@ export function shove(
   fx: CombatFx,
 ): void {
   if (survivor.state !== "alive" || survivor.shoveCooldown > 0) return;
-  if (survivor.pinnedBy || survivor.smokedBy) return;
+  if (survivor.smokedBy) return;
+  if (survivor.pinnedBy) {
+    // Shove rips a latched spore off and kills it; other pins need help
+    const spore = pinnedBySpore(survivor, infected);
+    if (!spore) return;
+    survivor.shoveCooldown = 0.85;
+    if (survivor.isPlayer) {
+      sfx.shove();
+      fx.hitMarker = 0.14;
+      sfx.hitMarker();
+    }
+    infected.push(...damageInfected(spore, Math.max(WEAPONS.melee.damage, spore.hp), fx, survivors));
+    return;
+  }
   survivor.shoveCooldown = 0.85;
   if (survivor.isPlayer) sfx.shove();
   const dir = survivor.isPlayer

@@ -71,6 +71,8 @@ export function createSurvivors(spawns: Vec2[]): Survivor[] {
             )
           : {},
       recoil: 0,
+      ads: 0,
+      crouch: 0,
       fireCooldown: 0,
       reloadTimer: 0,
       shoveCooldown: 0,

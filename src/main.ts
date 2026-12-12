@@ -5,6 +5,8 @@ import { bindHud } from "./hud";
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const game = new Game(canvas);
 bindHud(game);
+// Dev-only handle for debugging in the console / automated smoke tests
+if (import.meta.env.DEV) (window as unknown as { __game: Game }).__game = game;
 
 let last = performance.now();
 

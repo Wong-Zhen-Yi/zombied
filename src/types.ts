@@ -26,7 +26,7 @@ export type InfectedKind =
 
 export type SurvivorState = "alive" | "incap" | "dead";
 
-export type GamePhase = "title" | "playing" | "won" | "lost";
+export type GamePhase = "title" | "playing" | "paused" | "won" | "lost";
 
 export interface Rect {
   x: number;
@@ -120,6 +120,10 @@ export interface Survivor {
   stash: Partial<Record<WeaponId, { mag: number; reserve: number }>>;
   /** Camera kick from firing (radians, decays back to 0). */
   recoil: number;
+  /** Aim-down-sights blend, 0 (hip) – 1 (fully aimed). Player only. */
+  ads: number;
+  /** Crouch blend, 0 (standing) – 1 (crouched). Player only. */
+  crouch: number;
   fireCooldown: number;
   reloadTimer: number;
   shoveCooldown: number;
