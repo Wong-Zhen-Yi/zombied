@@ -21,6 +21,7 @@
  * H / X  medkit / pills
  * 1–2, wheel  weapon slots (wheel = 2nd zoom while scoped)
  * Z, MMB call for help
+ * B      AI takeover (toggle)
  * Esc / P pause
  */
 
@@ -47,6 +48,8 @@ export type Action =
   | "medkit"
   | "pills"
   | "callHelp"
+  /** Hand the player's survivor to the AI, or take it back. */
+  | "takeover"
   | "weapon1"
   | "weapon2"
   | "nextWeapon"
@@ -145,6 +148,7 @@ const KEY_BINDINGS: Record<string, Action> = {
   KeyX: "pills",
   KeyZ: "callHelp",
   KeyT: "callHelp",
+  KeyB: "takeover",
   Digit1: "weapon1",
   Digit2: "weapon2",
   Digit3: "grenadeFrag",

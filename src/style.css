@@ -228,6 +228,39 @@ body,
   z-index: 4;
 }
 
+#takeover-banner {
+  position: absolute;
+  left: 50%;
+  top: 9%;
+  transform: translateX(-50%);
+  background: var(--panel);
+  border: 1px solid #8fd0ff;
+  padding: 0.4rem 0.9rem;
+  font-size: 0.9rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #8fd0ff;
+  z-index: 4;
+  animation: takeover-pulse 2.4s ease-in-out infinite;
+}
+
+#takeover-banner kbd {
+  display: inline-block;
+  padding: 0 0.3rem;
+  border: 1px solid #3a444c;
+  background: #1c2228;
+  font-family: var(--font-num);
+  font-size: 0.78rem;
+}
+
+@keyframes takeover-pulse {
+  50% { opacity: 0.6; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #takeover-banner { animation: none; }
+}
+
 #overlay {
   position: absolute;
   inset: 0;

@@ -32,6 +32,7 @@ No accounts, no telemetry, no user save data in-repo. Do not commit secrets. Dem
 | `src/grenades.ts` | Frag / plasma / pipe / molotov throws, arcs, sticking, detonation |
 | `src/hitzones.ts` | Per-form head / torso / limb hit zones (match `makeFloodBody`) |
 | `src/ai.ts` / `director.ts` | Survivor bots, Flood pursuit, and AI Director |
+| `src/autopilot.ts` | AI takeover (`B` / pause menu): drives the player's survivor to the saferoom, fights, revives, loots |
 | `src/hostiles.ts` | Hostile weapons, cross-faction combat, corpses and reanimation |
 | `src/map.ts` | Outskirts geometry, ramps, and navigation waypoints |
 | `src/world.ts` | 3D collision, grounding, raycasts and waypoint navigation |
