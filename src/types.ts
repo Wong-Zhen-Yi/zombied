@@ -10,9 +10,22 @@ export type WeaponId =
   | "rifle"
   | "br"
   | "sniper"
+  | "sword"
   | "melee";
 
-export type ItemKind = "medkit" | "pills" | "ammo" | "pipe" | "molotov";
+/** Thrown explosives. Frag and plasma are Halo grenades; pipe and molotov are L4D. */
+export type GrenadeKind = "frag" | "plasma" | "pipe" | "molotov";
+
+export type ItemKind =
+  | "medkit"
+  | "pills"
+  | "ammo"
+  | "pipe"
+  | "molotov"
+  | "frag"
+  | "plasma"
+  /** A gun lying in the world (placed or dropped); see Pickup.gun. */
+  | "weapon";
 
 /** Halo Flood forms (gameplay roles). */
 export type InfectedKind =
@@ -77,6 +90,40 @@ export interface WeaponDef {
   heavy?: boolean;
   /** Per-shot recoil feel (player only). */
   recoil?: WeaponRecoil;
+  /** Rounds fired per trigger pull, one every `burstGap` seconds (BR). */
+  burst?: number;
+  burstGap?: number;
+  /** Can be dual-wielded (Halo 2 one-handed guns). */
+  oneHanded?: boolean;
+  /** Zoom FOVs (degrees) while aiming; more than one = cycle while scoped. */
+  zoom?: number[];
+  /** Full-screen scope overlay while zoomed (sniper). */
+  scope?: boolean;
+  /** Extra spread when fired from the hip (radians, sniper). */
+  hipSpread?: number;
+  /** Melee power weapon: the trigger lunges and slashes; mag is its battery. */
+  sword?: boolean;
+}
+
+/** A gun's own rounds, carried or lying in the world. */
+export interface GunAmmo {
+  mag: number;
+  reserve: number;
+}
+
+/** Left-hand gun while dual-wielding. */
+export interface OffHand extends GunAmmo {
+  id: WeaponId;
+  fireCooldown: number;
+  reloadTimer: number;
+}
+
+/** An in-flight melee lunge (Halo melee and the energy sword). */
+export interface Lunge {
+  targetId: string;
+  time: number;
+  damage: number;
+  sword: boolean;
 }
 
 export interface WeaponRecoil {
@@ -136,7 +183,22 @@ export interface Survivor {
   /** Spare rounds for the equipped weapon. */
   reserve: number;
   /** Mag / reserve for carried weapons that are not equipped. */
-  stash: Partial<Record<WeaponId, { mag: number; reserve: number }>>;
+  stash: Partial<Record<WeaponId, GunAmmo>>;
+  /** Carried guns in slot order (Halo two-weapon carry: at most 2). */
+  carry: WeaponId[];
+  /** Left-hand gun while dual-wielding, else null. */
+  left: OffHand | null;
+  /** Rounds still to come in the current burst, and time to the next. */
+  burstLeft: number;
+  burstTimer: number;
+  /** Where a bot's burst is aimed (player bursts follow the camera). */
+  burstTarget: Vec2 | null;
+  /** Rounds fired by the right hand / left hand (view reads these for flashes). */
+  shots: number;
+  leftShots: number;
+  /** Scope zoom level while aiming (index into WeaponDef.zoom). */
+  zoomLevel: number;
+  lunge: Lunge | null;
   /** Camera kick from firing (radians, decays back to 0). */
   recoil: number;
   /** Horizontal camera kick from firing (radians, decays back to 0). */
@@ -152,6 +214,12 @@ export interface Survivor {
   pills: number;
   pipes: number;
   molotovs: number;
+  frags: number;
+  plasmas: number;
+  /** Grenade type the throw button uses. */
+  grenade: GrenadeKind;
+  /** Bots: seconds until they may throw another grenade. */
+  grenadeCooldown: number;
   healTimer: number;
   healTarget: "self" | null;
   botHold: Vec2 | null;
@@ -201,16 +269,28 @@ export interface Pickup {
   kind: ItemKind;
   pos: Vec2;
   taken: boolean;
+  /** Weapon pickups: which gun, and the rounds it holds. */
+  gun?: WeaponId;
+  ammo?: GunAmmo;
+  /** Dropped by someone (cleared away after a while), not placed by the map. */
+  dropped?: number;
 }
 
 export interface Projectile {
   id: string;
-  kind: "pipe" | "molotov" | "bile";
+  kind: GrenadeKind | "bile";
   pos: Vec2;
   vel: Vec2;
   life: number;
   radius: number;
   ownerId: string;
+  /** Height and vertical speed for grenades that fly in an arc (frag, plasma). */
+  y?: number;
+  vy?: number;
+  /** Plasma: the Flood form it is stuck to. */
+  stuckTo?: string | null;
+  /** Plasma: stuck to the ground or a form (fuse is running). */
+  stuck?: boolean;
 }
 
 export interface Decal {

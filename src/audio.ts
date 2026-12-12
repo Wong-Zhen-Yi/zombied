@@ -212,6 +212,40 @@ class Sfx {
     this.noise(0.1, "brown", 0.3, 500);
   }
 
+  /** Energy sword: rising hum and a hiss. */
+  swordSwing(fromPlayer: boolean): void {
+    if (!fromPlayer) return;
+    this.tone(160, 0.22, "sawtooth", 0.18, 420);
+    this.tone(320, 0.18, "sine", 0.16, 900);
+    this.noise(0.12, "white", 0.18, 5200);
+  }
+
+  swordHit(): void {
+    this.noise(0.1, "white", 0.35, 4200);
+    this.tone(240, 0.16, "sawtooth", 0.3, 70);
+  }
+
+  /** Scope zoom step. */
+  zoom(): void {
+    this.tone(1400, 0.03, "square", 0.08);
+    this.tone(900, 0.04, "square", 0.06);
+  }
+
+  throwGrenade(fromPlayer: boolean): void {
+    if (!fromPlayer) return;
+    this.noise(0.09, "white", 0.2, 1400);
+  }
+
+  bounce(): void {
+    this.tone(900, 0.03, "triangle", 0.12, 600);
+  }
+
+  /** Plasma grenade sticking: a sizzling whine. */
+  plasmaStick(loud: boolean): void {
+    this.tone(700, 0.5, "sine", loud ? 0.2 : 0.1, 1800);
+    this.noise(0.4, "white", loud ? 0.12 : 0.06, 6000);
+  }
+
   incap(): void {
     this.tone(120, 0.35, "sine", 0.4, 40);
   }

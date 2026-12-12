@@ -5,10 +5,11 @@ import type { CombatFx } from "./combat";
 import { Effects } from "./effects";
 import { FLOOD_FORM_LABEL } from "./entities";
 import { FLOOD_HEIGHT } from "./hitzones";
-import { WEAPONS } from "./weapons";
+import { aimFov, HIP_FOV, WEAPONS } from "./weapons";
 import {
   makeCharacterBody,
   makeFloodBody,
+  makeLeftViewmodel,
   makePickupMesh,
   makeViewmodel,
   makeWorldGun,
@@ -24,8 +25,6 @@ import type {
 } from "./types";
 
 export const EYE_HEIGHT = 56;
-const HIP_FOV = 82;
-const ADS_FOV = 56;
 export const WALL_HEIGHT = 130;
 export const BRIDGE_DECK_Y = 110;
 export const BRIDGE_THICK = 32;
@@ -54,8 +53,10 @@ export class View3D {
   private atmosphere: Atmosphere;
   private effects: Effects;
   private lastFrame = performance.now();
-  private lastCooldown = 0;
-  private lastWeapon: WeaponId | null = null;
+  /** Shot counters last frame: a rise means that hand fired. */
+  private lastShots = 0;
+  private lastLeftShots = 0;
+  private lastShooter: string | null = null;
   /** Viewmodel recoil spring: push-back (units) and muzzle climb (radians). */
   private vmPush = 0;
   private vmClimb = 0;
@@ -73,6 +74,10 @@ export class View3D {
   private pitch = 0;
   private viewmodel: THREE.Group | null = null;
   private viewmodelWeapon: WeaponId | null = null;
+  /** Left-hand gun while dual-wielding. */
+  private leftViewmodel: THREE.Group | null = null;
+  private leftWeapon: WeaponId | null = null;
+  private vmLeftPush = 0;
   private viewmodelBasePos = new THREE.Vector3(14, -12, -26);
   private viewmodelBaseRot = new THREE.Euler(0.08, Math.PI, 0.12);
 
@@ -238,13 +243,7 @@ export class View3D {
     setShadows(this.doorMesh);
     this.scene.add(this.doorMesh);
 
-    for (const p of level.pickups) {
-      const mesh = makePickupMesh(p.kind);
-      mesh.position.set(p.pos.x, 0, p.pos.y);
-      setShadows(mesh);
-      this.scene.add(mesh);
-      this.pickupMeshes.set(p.id, mesh);
-    }
+    for (const p of level.pickups) this.addPickupMesh(p);
 
     // Beach palms along the full coast run
     const palmPositions = [
@@ -297,6 +296,15 @@ export class View3D {
     this.levelBuiltFor = level;
   }
 
+  private addPickupMesh(p: Level["pickups"][number]): THREE.Object3D {
+    const mesh = makePickupMesh(p.kind, p.gun);
+    mesh.position.set(p.pos.x, 0, p.pos.y);
+    setShadows(mesh);
+    this.scene.add(mesh);
+    this.pickupMeshes.set(p.id, mesh);
+    return mesh;
+  }
+
   setLook(yaw: number, pitch: number): void {
     this.yaw = yaw;
     this.pitch = pitch;
@@ -320,11 +328,19 @@ export class View3D {
 
     if (this.doorMesh) this.doorMesh.visible = !level.doorOpen;
 
+    // Pickups come and go (dropped guns), so meshes follow the list
+    const seenPickups = new Set<string>();
     for (const p of level.pickups) {
-      const mesh = this.pickupMeshes.get(p.id);
-      if (!mesh) continue;
+      seenPickups.add(p.id);
+      const mesh = this.pickupMeshes.get(p.id) ?? this.addPickupMesh(p);
       mesh.visible = !p.taken;
-      if (mesh.visible) mesh.rotation.y += 0.02;
+      if (mesh.visible) mesh.rotation.y += p.kind === "weapon" ? 0.008 : 0.02;
+    }
+    for (const [id, mesh] of this.pickupMeshes) {
+      if (seenPickups.has(id)) continue;
+      this.scene.remove(mesh);
+      disposeObject(mesh);
+      this.pickupMeshes.delete(id);
     }
 
     // Survivors
@@ -436,7 +452,22 @@ export class View3D {
       seenP.add(p.id);
       let mesh = this.projectileMeshes.get(p.id);
       if (!mesh) {
-        if (p.kind === "pipe") {
+        if (p.kind === "frag") {
+          mesh = new THREE.Mesh(
+            new THREE.SphereGeometry(3.6, 12, 8),
+            new THREE.MeshStandardMaterial({ color: 0x3e5a32, roughness: 0.6, metalness: 0.3 }),
+          );
+        } else if (p.kind === "plasma") {
+          mesh = new THREE.Mesh(
+            new THREE.SphereGeometry(3.8, 14, 10),
+            new THREE.MeshStandardMaterial({
+              color: 0xa8dcff,
+              emissive: 0x3a8cff,
+              emissiveIntensity: 2.4,
+              roughness: 0.2,
+            }),
+          );
+        } else if (p.kind === "pipe") {
           mesh = new THREE.Mesh(
             new THREE.CylinderGeometry(4, 4, 14, 8),
             new THREE.MeshStandardMaterial({
@@ -461,8 +492,14 @@ export class View3D {
         this.scene.add(mesh);
         this.projectileMeshes.set(p.id, mesh);
       }
-      mesh.position.set(p.pos.x, 40, p.pos.y);
-      mesh.rotation.x = now / 90;
+      mesh.position.set(p.pos.x, p.y ?? 40, p.pos.y);
+      if (p.kind === "plasma") {
+        // Stuck plasma pulses faster as the fuse runs down
+        const pulse = 1 + 0.25 * Math.sin(now / (p.stuck ? 40 : 90));
+        mesh.scale.setScalar(pulse);
+      } else if (!p.stuck && (p.y === undefined || Math.hypot(p.vel.x, p.vel.y) > 5)) {
+        mesh.rotation.x = now / 90;
+      }
     }
     for (const [id, mesh] of this.projectileMeshes) {
       if (!seenP.has(id)) {
@@ -484,7 +521,8 @@ export class View3D {
       this.camera.position.set(local.pos.x, eye, local.pos.y);
       const euler = new THREE.Euler(this.pitch, this.yaw, 0, "YXZ");
       this.camera.quaternion.setFromEuler(euler);
-      const fov = HIP_FOV + (ADS_FOV - HIP_FOV) * (local.state === "alive" ? local.ads : 0);
+      const aimed = aimFov(local.weapon, local.zoomLevel);
+      const fov = HIP_FOV + (aimed - HIP_FOV) * (local.state === "alive" ? local.ads : 0);
       if (Math.abs(this.camera.fov - fov) > 0.01) {
         this.camera.fov = fov;
         this.camera.updateProjectionMatrix();
@@ -499,27 +537,37 @@ export class View3D {
 
     }
 
-    // A shot is a jump in fire cooldown on the same gun (a swap's draw time isn't)
-    const fired =
-      !!local &&
-      local.weapon === this.lastWeapon &&
-      local.fireCooldown > this.lastCooldown + 0.001;
+    // Each hand counts its rounds fired: a rise since last frame is a shot
+    const same = !!local && local.id === this.lastShooter;
+    const fired = same && local!.shots > this.lastShots;
+    const firedLeft = same && local!.leftShots > this.lastLeftShots;
     if (local) {
-      this.lastCooldown = local.fireCooldown;
-      this.lastWeapon = local.weapon;
+      this.lastShots = local.shots;
+      this.lastLeftShots = local.leftShots;
+      this.lastShooter = local.id;
       this.syncViewmodel(local, fired, dt);
+      this.syncLeftViewmodel(local, firedLeft, dt);
     } else {
       this.clearViewmodel();
+      this.clearLeftViewmodel();
     }
 
     const muzzle = this.muzzlePosition();
     if (muzzle && fired) this.effects.muzzleFlash(muzzle, 9);
+    if (firedLeft && this.leftViewmodel?.visible) {
+      this.camera.updateMatrixWorld(true);
+      const leftMuzzle = this.leftViewmodel.localToWorld(
+        (this.leftViewmodel.userData.muzzle as THREE.Vector3).clone(),
+      );
+      this.effects.muzzleFlash(leftMuzzle, 9);
+    }
     this.atmosphere.follow(this.camera.position);
     this.effects.update(fx, dt, this.camera.position, muzzle);
   }
 
   private muzzlePosition(): THREE.Vector3 | null {
     if (!this.viewmodel?.visible || this.viewmodelWeapon === "melee") return null;
+    if (this.viewmodelWeapon && WEAPONS[this.viewmodelWeapon].sword) return null;
     this.camera.updateMatrixWorld(true);
     return this.viewmodel.localToWorld(
       (this.viewmodel.userData.muzzle as THREE.Vector3).clone(),
@@ -540,8 +588,10 @@ export class View3D {
     this.vmClimb -= this.vmClimb * settle;
     this.vmRoll -= this.vmRoll * settle;
 
+    // A full scope overlay replaces the gun on screen
+    const scoped = !!WEAPONS[local.weapon].scope && local.ads > 0.8;
     const show =
-      local.state === "alive" && !local.pinnedBy && !local.smokedBy;
+      local.state === "alive" && !local.pinnedBy && !local.smokedBy && !scoped;
     if (!show) {
       if (this.viewmodel) this.viewmodel.visible = false;
       return;
@@ -583,6 +633,48 @@ export class View3D {
     );
   }
 
+  /** Left-hand gun while dual-wielding: mirrors the right, with its own kick. */
+  private syncLeftViewmodel(local: Survivor, fired: boolean, dt: number): void {
+    const id = local.left?.id ?? null;
+    const show = !!id && local.state === "alive" && !local.pinnedBy && !local.smokedBy;
+    if (!show) {
+      this.clearLeftViewmodel();
+      return;
+    }
+    if (this.leftWeapon !== id || !this.leftViewmodel) {
+      this.clearLeftViewmodel();
+      this.leftViewmodel = makeLeftViewmodel(id!);
+      setShadows(this.leftViewmodel, false);
+      this.camera.add(this.leftViewmodel);
+      this.leftWeapon = id;
+    }
+    const rec = WEAPONS[id!].recoil;
+    if (fired && rec) this.vmLeftPush = Math.min(rec.push * 2.2, this.vmLeftPush + rec.push);
+    this.vmLeftPush -= this.vmLeftPush * Math.min(1, dt * (rec?.recover ?? 9) * 1.4);
+    const reloadDip = (local.left?.reloadTimer ?? 0) > 0 ? 8 : 0;
+    const swayX = Math.cos(this.bob) * 0.7 * this.bobAmount;
+    const swayY = -Math.abs(Math.sin(this.bob)) * 0.8 * this.bobAmount;
+    // Mirror the right-hand rest pose
+    this.leftViewmodel.position.set(
+      -this.viewmodelBasePos.x - swayX,
+      this.viewmodelBasePos.y - reloadDip + swayY,
+      this.viewmodelBasePos.z + this.vmLeftPush,
+    );
+    this.leftViewmodel.rotation.set(
+      this.viewmodelBaseRot.x + (reloadDip ? 0.35 : 0) - this.vmLeftPush * 0.03,
+      this.viewmodelBaseRot.y,
+      -this.viewmodelBaseRot.z,
+    );
+  }
+
+  private clearLeftViewmodel(): void {
+    if (!this.leftViewmodel) return;
+    this.camera.remove(this.leftViewmodel);
+    disposeObject(this.leftViewmodel);
+    this.leftViewmodel = null;
+    this.leftWeapon = null;
+  }
+
   private clearViewmodel(): void {
     if (!this.viewmodel) return;
     this.camera.remove(this.viewmodel);
@@ -597,6 +689,7 @@ export class View3D {
 
   clearDynamic(): void {
     this.clearViewmodel();
+    this.clearLeftViewmodel();
     for (const rec of this.survivorMeshes.values()) {
       this.scene.remove(rec.mesh);
       disposeObject(rec.mesh);

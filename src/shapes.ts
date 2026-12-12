@@ -165,6 +165,31 @@ export function makeViewmodel(weapon: WeaponId, hands = true): THREE.Group {
       g.add(cyl(1.4, 1.4, 4, accent, 0, 4.5, 12, Math.PI / 2, 0, 0));
       break;
     }
+    case "sword": {
+      // Hilt gripped crosswise, two forked plasma blades running forward
+      const hilt = gunMat(0x5a6470, 0.4);
+      const blade = new THREE.MeshStandardMaterial({
+        color: 0xbfe8ff,
+        emissive: 0x58b8ff,
+        emissiveIntensity: 2.2,
+        roughness: 0.2,
+        transparent: true,
+        opacity: 0.92,
+      });
+      g.add(box(4, 8, 5, hilt, 0, -2, 0));
+      g.add(box(11, 3, 4, hilt, 0, 2.5, 1));
+      for (const side of [-1, 1]) {
+        const b = box(1.4, 2.6, 30, blade, side * 4, 2.5, 17);
+        b.rotation.y = -side * 0.09;
+        b.userData.noShadow = true;
+        g.add(b);
+        const tip = box(1, 1.8, 8, blade, side * 2.2, 2.5, 33);
+        tip.rotation.y = side * 0.2;
+        tip.userData.noShadow = true;
+        g.add(tip);
+      }
+      break;
+    }
     default: {
       g.add(cyl(1.4, 1.4, 22, accent, 0, 0, 6, Math.PI / 2, 0, 0));
       g.add(box(3.5, 3.5, 6, dark, 0, 0, -4));
@@ -193,12 +218,58 @@ export function makeWorldGun(weapon: WeaponId): THREE.Group {
   return vm;
 }
 
-/** Ground pickups as readable primitive shapes. */
-export function makePickupMesh(kind: ItemKind): THREE.Object3D {
+/** Left-hand copy of a one-handed gun for dual-wielding (mirrored to the left). */
+export function makeLeftViewmodel(weapon: WeaponId): THREE.Group {
+  const g = makeViewmodel(weapon);
+  g.name = `vm-left-${weapon}`;
+  g.scale.x = -1;
+  g.position.x = -g.position.x;
+  g.rotation.z = -g.rotation.z;
+  return g;
+}
+
+/** Ground pickups as readable primitive shapes. `gun` is the weapon for "weapon" pickups. */
+export function makePickupMesh(kind: ItemKind, gun?: WeaponId): THREE.Object3D {
   const group = new THREE.Group();
   group.name = `pickup-${kind}`;
 
   switch (kind) {
+    case "weapon": {
+      if (!gun) break;
+      const vm = makeViewmodel(gun, false);
+      vm.scale.setScalar(0.85);
+      // Lying on its side, a hand-width off the ground
+      vm.position.set(0, 5, 0);
+      vm.rotation.set(0, 0, Math.PI / 2);
+      group.add(vm);
+      break;
+    }
+    case "frag": {
+      const shell = gunMat(0x3e5a32, 0.6);
+      const band = gunMat(0x1c1e1c);
+      for (const x of [-5, 5]) {
+        group.add(cyl(3.6, 3.6, 7, shell, x, 4, 0));
+        group.add(cyl(3.8, 3.8, 1.4, band, x, 4, 0));
+        group.add(cyl(1.4, 1.4, 2.5, band, x, 8.5, 0));
+      }
+      break;
+    }
+    case "plasma": {
+      const core = new THREE.MeshStandardMaterial({
+        color: 0x9fd8ff,
+        emissive: 0x3a8cff,
+        emissiveIntensity: 1.6,
+        roughness: 0.25,
+      });
+      const shell = gunMat(0x6a5a9a, 0.4);
+      for (const x of [-5, 5]) {
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(3.6, 14, 10), core);
+        ball.position.set(x, 4, 0);
+        group.add(ball);
+        group.add(box(2.4, 2.4, 8, shell, x, 4, 0));
+      }
+      break;
+    }
     case "medkit": {
       const bag = gunMat(0x7dcea0);
       const cross = gunMat(0xf5f5f5);
@@ -244,7 +315,16 @@ export function makePickupMesh(kind: ItemKind): THREE.Object3D {
     new THREE.PlaneGeometry(44, 44),
     new THREE.MeshBasicMaterial({
       map: glowTexture(),
-      color: kind === "medkit" ? 0x60ff90 : kind === "pills" ? 0x60b0ff : 0xffc860,
+      color:
+        kind === "medkit"
+          ? 0x60ff90
+          : kind === "pills" || kind === "plasma"
+            ? 0x60b0ff
+            : kind === "weapon"
+              ? gun === "sword"
+                ? 0x58b8ff
+                : 0xd8e0e8
+              : 0xffc860,
       transparent: true,
       opacity: 0.55,
       blending: THREE.AdditiveBlending,

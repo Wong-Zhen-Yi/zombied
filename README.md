@@ -42,8 +42,15 @@ Default URL: `http://127.0.0.1:5173` (`ZOMBIED_PORT` / `ZOMBIED_HOST` override).
 - 1 player + 3 AI survivors
 - Commons + Hunter / Smoker / Boomer + Tank on finale
 - AI Director pacing
-- Guns, shove, reload, friendly fire
-- Incap / bleed / revive, medkits, pills, ammo, pipe, molotov
+- Guns, melee lunge and shove, reload, friendly fire
+- Incap / bleed / revive, medkits, pills, ammo
+- **Halo 2 weapon sandbox:** pistol, magnum, SMG, pump shotgun, assault rifle, Battle Rifle (3-round burst, 2× zoom), Sniper Rifle (scoped, two zoom levels, wild from the hip) and an Energy Sword (lunges at anything within ~4 m in front of you; its battery drains 10% per swing).
+- **Two-weapon carry:** you hold two guns. Picking up a third swaps out the one in your hands, which drops where you stand with its rounds still in it. Walk over a gun you already carry to take its spare rounds. Guns are placed around the map: a shotgun, rifle and pistol in the starting LZ, a magnum and BR on the plaza, a pair of SMGs in courtyard 2, the sniper rifle in sniper alley under the highway, the sword in the hotel's lower hall, a shotgun and BR on the beach, a rifle and magnum in the tunnel.
+- **Dual-wielding** (Halo 2 rules): with a one-handed gun (pistol, SMG, magnum) in hand, hold use on another one-handed gun to take it in your left hand. Each trigger fires one gun, reload reloads both, and there's no aiming down sights. Throwing a grenade, meleeing or swapping weapons drops the left gun. Dual-wielded guns are a little less accurate.
+- **Melee:** one Flood form within reach gets a Halo lunge and a hard hit (kills a combat form). Two or more right in your face get the L4D shove instead: light damage, but it staggers and pushes back the whole crowd. Melee also rips a latched spore off you. With the sword in hand, melee swings the sword.
+- **Grenades:** frag (arcs, bounces off walls and the floor, 2 s fuse), plasma (sticks to the first Flood form it touches, or wherever it lands, then 1 s fuse; a stuck form takes the full blast), plus the L4D pipe bomb and molotov. Up to 4 frags, 4 plasmas, 2 pipes and 2 molotovs. Frag and plasma grenades are picked up by walking over them; you start with 2 frags and a plasma.
+- **Scopes:** getting hit while zoomed knocks you out of the zoom until you let go of aim.
+- **Bots** carry a primary and a pistol, fall back on the pistol when dry, top up at ammo piles, swap to a better gun they find lying near the player (they leave the sniper and sword for you), fire the BR in bursts, melee anything in their face, and lob frags into packs of Flood (or stick plasmas on big forms) when no teammate is near the blast.
 - **Aim matters:** every Flood form has head, torso and limb hit zones matched to its model. Headshots multiply damage per gun (pistol ×2.5, BR ×2.5, magnum and sniper ×3; rifle ×1.5, SMG ×1.25, shotgun ×1.2) and limb hits do 75%. Infection pods still die to any hit.
 - **Hit reactions:** any hit makes a form flinch and delays its next swing. Heavy hits (a close shotgun blast, magnum, sniper, melee, explosions) stagger and knock it back, and break off pounces, pins and whip grabs. Pure forms ignore everything except the heaviest hits. Shoot a combat form's blade arm enough and it tears off; armless, it hits for half as much.
 - **Feedback:** hit markers on the crosshair (white X for a hit, gold ringed X for a headshot, big red X for a kill), each with its own tick sound. The crosshair turns red over a Flood form inside your gun's range. Headshots burst sparks from the head. No damage numbers.
@@ -62,17 +69,21 @@ Default bindings follow modern shooters (Call of Duty / Apex-style layouts).
 | Sprint | Shift (hold) | L3 (click to toggle) |
 | Crouch | C (toggle) / Ctrl (hold) | B (toggle) |
 | Jump | Space | A |
-| Reload | R | X |
-| Use / pick up / revive (hold) | E or F | X when a prompt is shown |
-| Melee (shove) | V / mouse back button | R3 |
-| Next / previous weapon | Wheel, 1–4 | Y, D-pad ← → |
-| Pipe bomb (lethal) | G | RB |
-| Molotov (tactical) | Q | LB |
+| Reload (both guns when dual-wielding) | R | X |
+| Use / pick up / swap gun / revive (hold) | E or F | X when a prompt is shown |
+| Dual-wield a one-handed gun | Hold E or F on it | Hold X on it |
+| Fire left gun (dual-wielding) | RMB | LT |
+| Melee (lunge / shove) | V / mouse back button | R3 |
+| Swap weapon | Wheel, 1 / 2 (slot) | Y, D-pad ← → |
+| Sniper: next zoom level (while scoped) | Wheel | Y or D-pad |
+| Throw grenade | G | RB |
+| Next grenade type | Q | LB |
+| Select frag / plasma / pipe / molotov | 3 / 4 / 5 / 6 | — |
 | Medkit / pills | H / X | D-pad ↑ / ↓ |
 | Call for help | Z, T or middle mouse | View |
 | Pause | Esc / P | Start |
 
-- **Aiming** zooms in, slows your look and movement, tightens your spread and steadies recoil. Go for heads: precision guns (pistol) reward headshots most. Crouching also tightens spread and lowers your view.
+- **Aiming** zooms in (the BR to 2×, the sniper to its scope), slows your look and movement, tightens your spread and steadies recoil. Go for heads: precision guns (pistol) reward headshots most. Crouching also tightens spread and lowers your view.
 - **Sprinting** stops you shooting. Firing, aiming, meleeing or reloading ends the sprint, and there's a short delay before the first shot.
 - **Controller extras:** stick deadzone and response curve, turn boost when the right stick is held at its edge, aim assist (slowdown over targets plus a snap when you pull LT), and rumble on firing and taking damage.
 - **Settings:** mouse sensitivity, stick look speed, ADS sensitivity, invert Y, aim assist, vibration and raw mouse input are on the title and pause screens, saved in this browser's local storage.
@@ -80,7 +91,7 @@ Default bindings follow modern shooters (Call of Duty / Apex-style layouts).
 
 If an infection spore latches onto you, look down and shoot it or melee it to kill it. Larger Flood pins still need a teammate.
 
-Each gun keeps its own magazine and reserve; the pistol has unlimited reserve. Ammo piles refill every gun you carry.
+Each gun keeps its own magazine and reserve, even when dropped; the pistol has unlimited reserve. Ammo piles refill every gun you carry. The grenade panel highlights the type G / RB will throw; if you're out of it, the throw uses the next type you have.
 
 ## Specs
 

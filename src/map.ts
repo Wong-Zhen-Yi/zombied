@@ -1,5 +1,6 @@
 import { v } from "./math";
-import type { Level, LevelWall, Pickup, Rect, WallStyle } from "./types";
+import type { Level, LevelWall, Pickup, Rect, WallStyle, WeaponId } from "./types";
+import { WEAPONS } from "./weapons";
 
 function wall(
   x: number,
@@ -17,6 +18,19 @@ function pickup(kind: Pickup["kind"], x: number, y: number): Pickup {
     kind,
     pos: v(x, y),
     taken: false,
+  };
+}
+
+/** A gun lying on the map, loaded with a full mag and half its reserve. */
+function gun(id: WeaponId, x: number, y: number): Pickup {
+  const def = WEAPONS[id];
+  return {
+    id: `p-gun-${id}-${x}-${y}`,
+    kind: "weapon",
+    pos: v(x, y),
+    taken: false,
+    gun: id,
+    ammo: { mag: def.magSize, reserve: Math.floor(def.reserveMax * 0.5) },
   };
 }
 
@@ -297,6 +311,38 @@ export function createOutskirtsLevel(): Level {
     pickup("ammo", 5450, 920),
     pickup("medkit", 6000, 920),
     pickup("ammo", 6040, 1120),
+
+    // --- Weapons and grenades (Halo 2 sandbox) ---
+    // LZ armoury: pick a primary before the push, like an L4D saferoom
+    gun("shotgun", 140, 760),
+    gun("rifle", 140, 860),
+    gun("pistol", 200, 960),
+    pickup("frag", 230, 640),
+    // Plaza: magnum by the rubble, BR behind the crashed Pelican
+    gun("magnum", 620, 800),
+    gun("br", 1000, 1100),
+    pickup("plasma", 1180, 1060),
+    // Courtyard 2: an SMG pair to dual-wield
+    gun("smg", 1760, 990),
+    gun("smg", 1800, 1010),
+    // Sniper alley under the highway: the sniper rifle, of course
+    gun("sniper", 2600, 1050),
+    pickup("frag", 2960, 980),
+    // Pre-hotel yard
+    pickup("plasma", 3300, 1050),
+    gun("magnum", 3260, 1080),
+    // Hotel Zanzibar: the energy sword in the lower hall
+    gun("sword", 3950, 1330),
+    pickup("frag", 3950, 640),
+    // Beach: close-quarters and mid-range options for the long run
+    gun("shotgun", 3680, 2060),
+    gun("br", 4600, 2080),
+    pickup("plasma", 4050, 2000),
+    pickup("frag", 4320, 2120),
+    // Tunnel: a rifle and a magnum for the last stand
+    gun("rifle", 5460, 1000),
+    gun("magnum", 5700, 1000),
+    pickup("frag", 5480, 940),
   ];
 
   return {

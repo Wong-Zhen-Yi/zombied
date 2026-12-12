@@ -1,6 +1,6 @@
 import { v, type Vec2 } from "./math";
 import type { Infected, InfectedKind, Survivor, WeaponId } from "./types";
-import { WEAPON_ORDER, WEAPONS } from "./weapons";
+import { WEAPONS } from "./weapons";
 
 let nextId = 1;
 
@@ -22,10 +22,12 @@ const SURVIVOR_DEFS = [
 export function createSurvivors(spawns: Vec2[]): Survivor[] {
   return SURVIVOR_DEFS.map((def, i) => {
     const spawn = spawns[i] ?? spawns[0] ?? v(100, 100);
-    // Player starts on the pistol with all four slots; bots carry one primary
-    const loadout: WeaponId[] = ["pistol", "shotgun", "rifle", "smg"];
+    // Everyone carries two guns, Halo style: a primary plus the pistol.
+    // The player starts light (SMG); better guns are pickups on the map.
+    const loadout: WeaponId[] = ["smg", "br", "shotgun", "rifle"];
     const weapon = loadout[i] ?? "rifle";
     const defW = WEAPONS[weapon];
+    const sidearm: WeaponId = "pistol";
     return {
       id: uid("surv"),
       name: def.name,
@@ -58,18 +60,16 @@ export function createSurvivors(spawns: Vec2[]): Survivor[] {
       weapon,
       mag: defW.magSize,
       reserve: Math.floor(defW.reserveMax * 0.5),
-      stash:
-        i === 0
-          ? Object.fromEntries(
-              WEAPON_ORDER.filter((id) => id !== weapon).map((id) => [
-                id,
-                {
-                  mag: WEAPONS[id].magSize,
-                  reserve: Math.floor(WEAPONS[id].reserveMax * 0.5),
-                },
-              ]),
-            )
-          : {},
+      stash: { [sidearm]: { mag: WEAPONS[sidearm].magSize, reserve: 0 } },
+      carry: [weapon, sidearm],
+      left: null,
+      burstLeft: 0,
+      burstTimer: 0,
+      burstTarget: null,
+      shots: 0,
+      leftShots: 0,
+      zoomLevel: 0,
+      lunge: null,
       recoil: 0,
       recoilYaw: 0,
       ads: 0,
@@ -81,6 +81,10 @@ export function createSurvivors(spawns: Vec2[]): Survivor[] {
       pills: 1,
       pipes: 0,
       molotovs: 0,
+      frags: 2,
+      plasmas: i === 0 ? 1 : 0,
+      grenade: "frag",
+      grenadeCooldown: 6,
       healTimer: 0,
       healTarget: null,
       botHold: null,

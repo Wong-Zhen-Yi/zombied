@@ -14,14 +14,20 @@ import {
   addInfection,
   damageSurvivor,
   explodeBoomer,
+  melee,
+  pinnedBySpore,
   releasePin,
   releaseTongue,
+  swordSwing,
+  tickBurst,
   tryFire,
   tryFloodConvert,
   type CombatFx,
 } from "./combat";
-import type { Infected, Level, Rect, Survivor } from "./types";
-import { WEAPONS } from "./weapons";
+import { BOT_LOB_ELEV, lobSpeed, THROW_LOFT, throwGrenade } from "./grenades";
+import { carries, otherGun, refillAmmo, swapTo, takeGun } from "./loadout";
+import type { Infected, Level, Pickup, Projectile, Rect, Survivor } from "./types";
+import { BOT_WEAPON_RANK, WEAPONS } from "./weapons";
 
 /** Player look direction in map XZ (pos.y = world Z). Matches FPS forward. */
 function playerForward(player: Survivor): Vec2 {
@@ -468,14 +474,46 @@ function wander(inf: Infected, walls: Rect[], dt: number): void {
   inf.state = "idle";
 }
 
+/** How much a bot wants the gun it holds right now (an empty gun counts for nothing). */
+function heldRank(bot: Survivor): number {
+  const w = WEAPONS[bot.weapon];
+  const empty = w.sword ? bot.mag <= 0 : !w.infiniteReserve && bot.mag + bot.reserve <= 0;
+  return empty ? 0 : BOT_WEAPON_RANK[bot.weapon];
+}
+
+/** A better gun lying close by (and near the player, so bots don't stray). */
+function wantedGun(bot: Survivor, pickups: Pickup[], player: Survivor | undefined): Pickup | null {
+  // Judge against the primary, even while the pistol is out
+  const other = otherGun(bot);
+  let primaryRank = heldRank(bot);
+  if (bot.weapon === "pistol" && other) {
+    const a = bot.stash[other];
+    primaryRank = a && a.mag + a.reserve > 0 ? BOT_WEAPON_RANK[other] : 0;
+  }
+  let best: Pickup | null = null;
+  let bestRank = primaryRank;
+  for (const p of pickups) {
+    if (p.taken || p.kind !== "weapon" || !p.gun || carries(bot, p.gun)) continue;
+    const rank = BOT_WEAPON_RANK[p.gun];
+    if (rank <= bestRank) continue;
+    if ((p.ammo?.mag ?? 0) + (p.ammo?.reserve ?? 0) <= 0) continue;
+    if (dist(bot.pos, p.pos) > 170) continue;
+    if (player && player.state !== "dead" && dist(player.pos, p.pos) > 320) continue;
+    best = p;
+    bestRank = rank;
+  }
+  return best;
+}
+
 export function updateSurvivorBots(
   survivors: Survivor[],
   infected: Infected[],
   walls: Rect[],
-  _level: Level,
+  level: Level,
   dt: number,
   fx: CombatFx,
   playerCalledHelp: boolean,
+  projectiles: Projectile[],
 ): void {
   const player = survivors.find((s) => s.isPlayer);
   const livingInf = infected.filter(
@@ -489,8 +527,36 @@ export function updateSurvivorBots(
 
     if (bot.state === "incap") continue;
 
-    if (bot.pinnedBy || bot.smokedBy) continue;
+    if (bot.pinnedBy || bot.smokedBy) {
+      // A latched spore can be meleed off; anything bigger needs a teammate
+      if (pinnedBySpore(bot, infected)) melee(bot, walls, infected, survivors, fx);
+      continue;
+    }
     if (bot.healTimer > 0) continue;
+    // Mid-lunge: the lunge carries the bot (combat.updateLunge)
+    if (bot.lunge) continue;
+
+    // Finish a burst already started (BR)
+    if (tickBurst(bot, dt) && bot.burstTarget) {
+      tryFire(bot, bot.burstTarget, walls, infected, survivors, fx, false, true);
+    }
+
+    // Out of rounds (or a dead sword battery): fall back on the other gun
+    {
+      const w = WEAPONS[bot.weapon];
+      const dry = w.sword ? bot.mag <= 0 : !w.infiniteReserve && bot.mag + bot.reserve <= 0;
+      const other = otherGun(bot);
+      if (dry && other) swapTo(bot, other, level.pickups);
+      // Prefer the primary over the pistol once it has rounds again
+      if (bot.weapon === "pistol" && other) {
+        const a = bot.stash[other];
+        if (a && a.mag + a.reserve > 0) swapTo(bot, other, level.pickups);
+      }
+    }
+    // Ammo piles top the bots up as they pass (piles aren't used up by bots)
+    for (const p of level.pickups) {
+      if (p.kind === "ammo" && !p.taken && dist(bot.pos, p.pos) < 50) refillAmmo(bot);
+    }
 
     const slot = Math.max(0, botSlots.findIndex((b) => b.id === bot.id));
 
@@ -505,8 +571,10 @@ export function updateSurvivorBots(
     let shootTarget: { x: number; y: number } | null = null;
     let clearingAim = false;
 
+    // Long guns engage from further out
+    const held = WEAPONS[bot.weapon];
     let nearest: Infected | null = null;
-    let nearestD = 420;
+    let nearestD = held.sword ? 420 : Math.max(420, Math.min(900, held.range * 0.8));
     for (const inf of livingInf) {
       const d = dist(bot.pos, inf.pos);
       if (d < nearestD && losClear(bot.pos, inf.pos, walls)) {
@@ -574,6 +642,20 @@ export function updateSurvivorBots(
       if (dist(bot.pos, moveTarget) < 22) moveTarget = bot.pos;
     }
 
+    // Quiet moment: grab a better gun lying nearby
+    if (!needHelp && (!nearest || nearestD > 260)) {
+      const gun = wantedGun(bot, level.pickups, player);
+      if (gun) {
+        moveTarget = gun.pos;
+        if (dist(bot.pos, gun.pos) < 28) {
+          // Keep the pistol as the backup: drop the primary instead
+          const other = otherGun(bot);
+          if (bot.weapon === "pistol" && other) swapTo(bot, other, level.pickups);
+          takeGun(bot, gun, level.pickups);
+        }
+      }
+    }
+
     const revivingClose =
       needHelp &&
       needHelp.state === "incap" &&
@@ -625,13 +707,22 @@ export function updateSurvivorBots(
     if (shootTarget) {
       bot.facing = angleTo(bot.pos, shootTarget);
       const w = WEAPONS[bot.weapon];
-      if (bot.mag <= 0 && bot.reloadTimer <= 0 && bot.reserve > 0) {
+      const targetInf = livingInf.find((i) => i.pos === shootTarget) ?? null;
+      const d = dist(bot.pos, shootTarget);
+      const reach = bot.radius + (targetInf?.radius ?? 12) + 20;
+      if (w.sword) {
+        if (d < w.range) swordSwing(bot, walls, infected, survivors, fx);
+      } else if (d < reach && bot.shoveCooldown <= 0 && targetInf && targetInf.kind !== "pure") {
+        // In your face: melee (lunge, or shove a crowd)
+        melee(bot, walls, infected, survivors, fx);
+      } else if (bot.mag <= 0 && bot.reloadTimer <= 0 && bot.reserve > 0) {
         bot.reloadTimer = w.reloadTime;
       } else if (bot.fireCooldown <= 0 && bot.reloadTimer <= 0) {
         if (chance(w.automatic ? 0.85 : 0.55)) {
           tryFire(bot, shootTarget, walls, infected, survivors, fx, false);
         }
       }
+      if (targetInf) botGrenade(bot, targetInf, d, livingInf, survivors, projectiles);
     } else if (player) {
       bot.facing = angleTo(bot.pos, player.pos);
     }
@@ -643,4 +734,30 @@ export function updateSurvivorBots(
   }
 
   separateSurvivors(survivors, walls);
+}
+
+/**
+ * Bots lob a grenade into a pack of Flood (or stick a plasma on a big form)
+ * when it is far enough away and no survivor is near the blast.
+ */
+function botGrenade(
+  bot: Survivor,
+  target: Infected,
+  d: number,
+  livingInf: Infected[],
+  survivors: Survivor[],
+  projectiles: Projectile[],
+): void {
+  if (bot.grenadeCooldown > 0 || d < 160 || d > 420) return;
+  if (bot.frags <= 0 && bot.plasmas <= 0) return;
+  const big = target.kind === "pure" || target.kind === "ranged" || target.kind === "whip";
+  const pack = livingInf.filter((i) => dist(i.pos, target.pos) < 110).length;
+  if (pack < 3 && !big) return;
+  if (survivors.some((s) => s.state !== "dead" && dist(s.pos, target.pos) < 150)) return;
+  const kind = bot.plasmas > 0 && (big || bot.frags <= 0) ? "plasma" : "frag";
+  const dir = norm(sub(target.pos, bot.pos));
+  // Frags roll on after landing; plasmas stick where they land
+  const lob = lobSpeed(kind === "frag" ? d * 0.8 : d, BOT_LOB_ELEV);
+  throwGrenade(bot, kind, dir, BOT_LOB_ELEV - THROW_LOFT, projectiles, lob);
+  bot.grenadeCooldown = 9 + Math.random() * 4;
 }

@@ -4,7 +4,6 @@ import {
   fromAngle,
   norm,
   randRange,
-  scale,
   sub,
   v,
   type Vec2,
@@ -24,14 +23,16 @@ import type {
   FloatingText,
   Infected,
   InfectedKind,
-  Projectile,
   Rect,
   Survivor,
 } from "./types";
-import { WEAPONS } from "./weapons";
-import { createInfected, uid } from "./entities";
+import { SWORD_SWING_COST, WEAPONS } from "./weapons";
+import { createInfected } from "./entities";
 
 export type HitKind = "hit" | "head" | "kill";
+
+/** Decal colour that marks a plasma grenade blast (Effects draws it blue). */
+export const PLASMA_BLAST_COLOR = "#5ab0ff";
 
 /** A world-space flesh event for Effects (headshot pop, severed limb). */
 export interface Impact {
@@ -137,7 +138,28 @@ export function aimTarget(
   return firstInfectedHit(origin, end, infected, wallT(origin, end, walls));
 }
 
-/** Hitscan fire. Map uses XZ horizontal (pos.y → world Z). */
+/**
+ * Advance a burst (BR). Returns true when the next round of the burst is due;
+ * the caller then fires it with `tryFire(..., burstRound = true)`.
+ */
+export function tickBurst(s: Survivor, dt: number): boolean {
+  if (s.burstLeft <= 0) return false;
+  if (s.state !== "alive" || s.reloadTimer > 0 || s.mag <= 0) {
+    s.burstLeft = 0;
+    return false;
+  }
+  s.burstTimer -= dt;
+  if (s.burstTimer > 0) return false;
+  s.burstLeft -= 1;
+  s.burstTimer += WEAPONS[s.weapon].burstGap ?? 0.07;
+  return true;
+}
+
+/**
+ * Hitscan fire. Map uses XZ horizontal (pos.y → world Z).
+ * A burst gun's first round starts the burst; the rest come through
+ * `tickBurst` with `burstRound` set (they skip the trigger cooldown).
+ */
 export function tryFire(
   shooter: Survivor,
   aim: FireAim | Vec2,
@@ -146,6 +168,7 @@ export function tryFire(
   survivors: Survivor[],
   fx: CombatFx,
   friendlyFire = true,
+  burstRound = false,
 ): void {
   if (shooter.state !== "alive") return;
   // A latched infection spore doesn't stop you shooting it off; bigger pins do
@@ -153,21 +176,31 @@ export function tryFire(
   if (shooter.pinnedBy && !pinnedBySpore(shooter, infected)) return;
   if (shooter.healTimer > 0) return;
   if (shooter.reloadTimer > 0) return;
-  if (shooter.fireCooldown > 0) return;
+  if (shooter.lunge) return;
+  if (!burstRound && shooter.fireCooldown > 0) return;
 
   const weapon = WEAPONS[shooter.weapon];
+  if (weapon.sword) return; // swung, not fired: see swordSwing
   if (shooter.mag <= 0) {
+    shooter.burstLeft = 0;
+    if (burstRound) return;
     if (shooter.isPlayer) sfx.emptyClick();
     startReload(shooter);
     return;
   }
 
-  // BR fires a 3-round burst per trigger pull
-  const ammoCost = shooter.weapon === "br" ? Math.min(3, shooter.mag) : 1;
-  shooter.mag -= ammoCost;
-  // Add (not set) so leftover frame time carries into the next shot and
-  // automatic fire keeps its real rate instead of rounding up to whole frames.
-  shooter.fireCooldown = Math.max(shooter.fireCooldown, -0.05) + weapon.fireRate;
+  shooter.mag -= 1;
+  shooter.shots += 1;
+  if (!burstRound) {
+    // Add (not set) so leftover frame time carries into the next shot and
+    // automatic fire keeps its real rate instead of rounding up to whole frames.
+    shooter.fireCooldown = Math.max(shooter.fireCooldown, -0.05) + weapon.fireRate;
+    if ((weapon.burst ?? 1) > 1) {
+      shooter.burstLeft = weapon.burst! - 1;
+      shooter.burstTimer = weapon.burstGap ?? 0.07;
+      shooter.burstTarget = "mode" in (aim as FireAim) ? null : { ...(aim as Vec2) };
+    }
+  }
   sfx.shoot(shooter.weapon, shooter.isPlayer);
 
   const bloomAdd = weapon.bloomPerShot ?? 0.01;
@@ -179,7 +212,12 @@ export function tryFire(
   const moveBloom = moving ? 0.018 : 0;
   // Aiming down sights and crouching tighten the cone
   const stance = (1 - 0.6 * shooter.ads) * (1 - 0.25 * shooter.crouch);
-  const spread = (weapon.spread + shooter.bloom + moveBloom * (1 - 0.7 * shooter.ads)) * stance;
+  // Scoped guns are wild from the hip (player only: bots never aim down sights)
+  const hip = shooter.isPlayer ? (weapon.hipSpread ?? 0) * (1 - shooter.ads) : 0;
+  // Dual-wielding trades accuracy for firepower
+  const dual = shooter.left ? 1.35 : 1;
+  const spread =
+    (weapon.spread + hip + shooter.bloom + moveBloom * (1 - 0.7 * shooter.ads)) * stance * dual;
 
   const fireAim: FireAim =
     "mode" in (aim as FireAim)
@@ -381,8 +419,73 @@ export function pinnedBySpore(s: Survivor, infected: Infected[]): Infected | nul
   return inf && inf.kind === "infection" && inf.state !== "dead" ? inf : null;
 }
 
-/** Halo-style melee: lunge + hard hit. */
-export function shove(
+/** Which way a survivor is facing on the map (player: camera; bots: facing angle). */
+function facingDir(s: Survivor): Vec2 {
+  return s.isPlayer
+    ? { x: -Math.sin(s.facing), y: -Math.cos(s.facing) }
+    : fromAngle(s.facing, 1);
+}
+
+/** Living forms within `reach` in front of `s` (dot ≥ `cone`), in sight. */
+function formsInFront(
+  s: Survivor,
+  dir: Vec2,
+  reach: number,
+  cone: number,
+  infected: Infected[],
+  walls: Rect[],
+): Infected[] {
+  const out: Infected[] = [];
+  for (const inf of infected) {
+    if (isDown(inf)) continue;
+    const to = sub(inf.pos, s.pos);
+    const d = Math.hypot(to.x, to.y);
+    if (d > reach + inf.radius) continue;
+    const nd = norm(to);
+    if (d > s.radius + inf.radius && nd.x * dir.x + nd.y * dir.y < cone) continue;
+    if (!losClear(s.pos, inf.pos, walls)) continue;
+    out.push(inf);
+  }
+  return out;
+}
+
+/** Best form to lunge at: close and near the centre of view. */
+function lungeTarget(
+  s: Survivor,
+  dir: Vec2,
+  range: number,
+  infected: Infected[],
+  walls: Rect[],
+): Infected | null {
+  let best: Infected | null = null;
+  let bestScore = Infinity;
+  for (const inf of formsInFront(s, dir, range, 0.6, infected, walls)) {
+    const to = sub(inf.pos, s.pos);
+    const nd = norm(to);
+    const score = Math.hypot(to.x, to.y) * (2 - (nd.x * dir.x + nd.y * dir.y));
+    if (score < bestScore) {
+      bestScore = score;
+      best = inf;
+    }
+  }
+  return best;
+}
+
+/** Halo melee lunge: reach up to this far to a form in front of you. */
+const MELEE_LUNGE_RANGE = 130;
+/** The L4D shove's reach; two or more forms inside it means "shove", not "lunge". */
+const SHOVE_REACH = 62;
+const SHOVE_DAMAGE = 20;
+
+/**
+ * Melee button. Context decides what it does:
+ * - a latched infection spore: rip it off;
+ * - energy sword with battery: sword swing;
+ * - two or more forms in your face: L4D shove (pushes the whole crowd back);
+ * - one form within lunge range: Halo lunge and a big hit;
+ * - nothing near: a shove at the air.
+ */
+export function melee(
   survivor: Survivor,
   walls: Rect[],
   infected: Infected[],
@@ -390,9 +493,9 @@ export function shove(
   fx: CombatFx,
 ): void {
   if (survivor.state !== "alive" || survivor.shoveCooldown > 0) return;
-  if (survivor.smokedBy) return;
+  if (survivor.smokedBy || survivor.lunge) return;
   if (survivor.pinnedBy) {
-    // Shove rips a latched spore off and kills it; other pins need help
+    // Melee rips a latched spore off and kills it; other pins need help
     const spore = pinnedBySpore(survivor, infected);
     if (!spore) return;
     survivor.shoveCooldown = 0.85;
@@ -403,81 +506,176 @@ export function shove(
     infected.push(...damageInfected(spore, Math.max(WEAPONS.melee.damage, spore.hp), fx, survivors));
     return;
   }
+  const weapon = WEAPONS[survivor.weapon];
+  if (weapon.sword && survivor.mag > 0) {
+    swordSwing(survivor, walls, infected, survivors, fx);
+    return;
+  }
+  const dir = facingDir(survivor);
+  const crowd = formsInFront(survivor, dir, SHOVE_REACH, 0.15, infected, walls);
+  if (crowd.length < 2) {
+    const target = lungeTarget(survivor, dir, MELEE_LUNGE_RANGE, infected, walls);
+    if (target) {
+      startLunge(survivor, target, WEAPONS.melee.damage, false);
+      return;
+    }
+  }
+  shove(survivor, dir, crowd, walls, infected, survivors, fx);
+}
+
+/** L4D shove: light damage, but staggers and pushes back everything in the arc. */
+function shove(
+  survivor: Survivor,
+  dir: Vec2,
+  targets: Infected[],
+  walls: Rect[],
+  infected: Infected[],
+  survivors: Survivor[],
+  fx: CombatFx,
+): void {
   survivor.shoveCooldown = 0.85;
   if (survivor.isPlayer) sfx.shove();
-  const dir = survivor.isPlayer
-    ? { x: -Math.sin(survivor.facing), y: -Math.cos(survivor.facing) }
-    : fromAngle(survivor.facing, 1);
-  const reach = 62;
-  const lunge = 34;
-
-  // Melee lunge toward best target in cone
-  let best: Infected | null = null;
-  let bestD = Infinity;
-  for (const inf of infected) {
-    if (inf.state === "dead" || inf.state === "exploded") continue;
-    const to = sub(inf.pos, survivor.pos);
-    const d = Math.hypot(to.x, to.y);
-    if (d > reach + inf.radius + 28) continue;
-    const nd = norm(to);
-    if (nd.x * dir.x + nd.y * dir.y < 0.35) continue;
-    if (!losClear(survivor.pos, inf.pos, walls)) continue;
-    if (d < bestD) {
-      bestD = d;
-      best = inf;
-    }
-  }
-  if (best) {
-    const nd = norm(sub(best.pos, survivor.pos));
-    survivor.pos.x += nd.x * lunge;
-    survivor.pos.y += nd.y * lunge;
-  } else {
-    survivor.pos.x += dir.x * (lunge * 0.45);
-    survivor.pos.y += dir.y * (lunge * 0.45);
-  }
-  {
-    const resolved = resolveCircleWalls(
-      survivor.pos.x,
-      survivor.pos.y,
-      survivor.radius,
-      walls,
-    );
-    survivor.pos.x = resolved.x;
-    survivor.pos.y = resolved.y;
-  }
-
-  for (const inf of infected) {
-    if (inf.state === "dead") continue;
-    const to = sub(inf.pos, survivor.pos);
-    const d = Math.hypot(to.x, to.y);
-    if (d > reach + inf.radius) continue;
-    const nd = norm(to);
-    if (nd.x * dir.x + nd.y * dir.y < 0.15) continue;
-    if (!losClear(survivor.pos, inf.pos, walls)) continue;
-
-    const meleeDmg = WEAPONS.melee.damage;
-    infected.push(...damageInfected(inf, meleeDmg, fx, survivors));
-    if (survivor.isPlayer) {
-      markHit(fx, isDown(inf) ? "kill" : "hit");
-    }
-    // Melee always staggers and knocks back (pure forms just get shoved)
-    hitReact(inf, meleeDmg, survivor.pos, survivors, true, 1.3);
+  const step = resolveCircleWalls(
+    survivor.pos.x + dir.x * 8,
+    survivor.pos.y + dir.y * 8,
+    survivor.radius,
+    walls,
+  );
+  survivor.pos.x = step.x;
+  survivor.pos.y = step.y;
+  let killed = false;
+  for (const inf of targets) {
+    const nd = norm(sub(inf.pos, survivor.pos));
+    infected.push(...damageInfected(inf, SHOVE_DAMAGE, fx, survivors));
+    if (isDown(inf)) killed = true;
+    // Shoves always stagger and knock back (pure forms just get nudged)
+    hitReact(inf, SHOVE_DAMAGE, survivor.pos, survivors, true, 1.5);
     inf.pos.x += nd.x * 24;
     inf.pos.y += nd.y * 24;
-    inf.attackCooldown = Math.max(inf.attackCooldown, 0.7);
-    if (inf.state === "pounce") {
-      inf.state = "chase";
-      inf.specialTimer = 2;
-    }
-    if (inf.state === "pinning") {
-      releasePin(inf, survivors);
-      inf.state = "chase";
-      inf.specialTimer = 2.5;
-    }
-    if (inf.state === "tongue" && inf.targetId === survivor.id) {
-      releaseTongue(inf, survivors);
-    }
+    inf.attackCooldown = Math.max(inf.attackCooldown, 0.8);
   }
+  if (targets.length > 0 && survivor.isPlayer) markHit(fx, killed ? "kill" : "hit");
+}
+
+/** Begin a lunge at `target`; the hit lands in `updateLunge`. */
+function startLunge(s: Survivor, target: Infected, damage: number, sword: boolean): void {
+  s.lunge = { targetId: target.id, time: sword ? 0.32 : 0.22, damage, sword };
+  s.shoveCooldown = 0.85;
+  s.burstLeft = 0;
+  if (!s.isPlayer) s.facing = Math.atan2(target.pos.y - s.pos.y, target.pos.x - s.pos.x);
+}
+
+/**
+ * Energy sword swing: lunges at a form within the sword's range, otherwise
+ * slashes whatever is right in front. Each swing drains the battery.
+ */
+export function swordSwing(
+  s: Survivor,
+  walls: Rect[],
+  infected: Infected[],
+  survivors: Survivor[],
+  fx: CombatFx,
+): void {
+  const weapon = WEAPONS[s.weapon];
+  if (!weapon.sword || s.state !== "alive" || s.lunge) return;
+  if (s.fireCooldown > 0 || s.smokedBy || s.pinnedBy) return;
+  if (s.mag <= 0) {
+    if (s.isPlayer) sfx.emptyClick();
+    s.fireCooldown = 0.3;
+    return;
+  }
+  s.mag = Math.max(0, s.mag - SWORD_SWING_COST);
+  s.fireCooldown = weapon.fireRate;
+  s.shots += 1;
+  sfx.swordSwing(s.isPlayer);
+  const dir = facingDir(s);
+  const target = lungeTarget(s, dir, weapon.range, infected, walls);
+  if (target) {
+    startLunge(s, target, weapon.damage, true);
+    return;
+  }
+  s.shoveCooldown = 0.85;
+  let hit = false;
+  let killed = false;
+  for (const inf of formsInFront(s, dir, SHOVE_REACH, 0.2, infected, walls)) {
+    strike(s, inf, weapon.damage, true, infected, survivors, fx);
+    hit = true;
+    if (isDown(inf)) killed = true;
+  }
+  if (hit && s.isPlayer) markHit(fx, killed ? "kill" : "hit");
+}
+
+/** One melee / sword blow landing on a form. */
+function strike(
+  s: Survivor,
+  inf: Infected,
+  damage: number,
+  sword: boolean,
+  infected: Infected[],
+  survivors: Survivor[],
+  fx: CombatFx,
+): void {
+  const nd = norm(sub(inf.pos, s.pos));
+  infected.push(...damageInfected(inf, damage, fx, survivors));
+  hitReact(inf, damage, s.pos, survivors, true, sword ? 1.8 : 1.3);
+  inf.pos.x += nd.x * 24;
+  inf.pos.y += nd.y * 24;
+  inf.attackCooldown = Math.max(inf.attackCooldown, 0.7);
+  if (s.isPlayer) {
+    if (sword) sfx.swordHit();
+    else sfx.shove();
+  }
+  if (inf.state === "tongue" && inf.targetId === s.id) releaseTongue(inf, survivors);
+}
+
+/**
+ * Carry a lunge forward: close the distance fast, then land the blow.
+ * Runs for every survivor each frame; movement input is ignored meanwhile.
+ */
+export function updateLunge(
+  s: Survivor,
+  walls: Rect[],
+  infected: Infected[],
+  survivors: Survivor[],
+  fx: CombatFx,
+  dt: number,
+): void {
+  const l = s.lunge;
+  if (!l) return;
+  if (s.state !== "alive" || s.pinnedBy || s.smokedBy) {
+    s.lunge = null;
+    return;
+  }
+  const inf = infected.find((i) => i.id === l.targetId && !isDown(i));
+  if (!inf) {
+    s.lunge = null;
+    return;
+  }
+  const reach = s.radius + inf.radius + 8;
+  let d = dist(s.pos, inf.pos);
+  if (d > reach) {
+    const nd = norm(sub(inf.pos, s.pos));
+    const step = Math.min(d - reach, (l.sword ? 1100 : 750) * dt);
+    const moved = resolveCircleWalls(
+      s.pos.x + nd.x * step,
+      s.pos.y + nd.y * step,
+      s.radius,
+      walls,
+    );
+    s.pos.x = moved.x;
+    s.pos.y = moved.y;
+    s.vel.x = (nd.x * step) / Math.max(dt, 1e-4);
+    s.vel.y = (nd.y * step) / Math.max(dt, 1e-4);
+    d = dist(s.pos, inf.pos);
+  }
+  l.time -= dt;
+  if (d > reach + 2 && l.time > 0) return;
+  s.lunge = null;
+  s.vel.x = 0;
+  s.vel.y = 0;
+  if (d > reach + 18) return; // blocked or out-run: whiff
+  strike(s, inf, l.damage, l.sword, infected, survivors, fx);
+  if (s.isPlayer) markHit(fx, isDown(inf) ? "kill" : "hit");
 }
 
 export function startReload(s: Survivor): void {
@@ -683,6 +881,8 @@ export function incapSurvivor(s: Survivor, fx: CombatFx): void {
   s.reviveProgress = 0;
   s.healTimer = 0;
   s.reloadTimer = 0;
+  s.burstLeft = 0;
+  s.lunge = null;
   if (s.isPlayer) sfx.incap();
   fx.floats.push({
     pos: v(s.pos.x, s.pos.y - 28),
@@ -798,31 +998,6 @@ export function usePills(s: Survivor, fx: CombatFx): boolean {
   return true;
 }
 
-export function throwUtility(
-  s: Survivor,
-  kind: "pipe" | "molotov",
-  aim: Vec2,
-  projectiles: Projectile[],
-): boolean {
-  if (s.state !== "alive") return false;
-  if (kind === "pipe" && s.pipes <= 0) return false;
-  if (kind === "molotov" && s.molotovs <= 0) return false;
-  if (kind === "pipe") s.pipes -= 1;
-  else s.molotovs -= 1;
-
-  const dir = norm(sub(aim, s.pos));
-  projectiles.push({
-    id: uid("proj"),
-    kind,
-    pos: v(s.pos.x + dir.x * 20, s.pos.y + dir.y * 20),
-    vel: scale(dir, kind === "pipe" ? 280 : 260),
-    life: kind === "pipe" ? 2.2 : 0.9,
-    radius: 8,
-    ownerId: s.id,
-  });
-  return true;
-}
-
 export function releasePin(inf: Infected, survivors: Survivor[]): void {
   if (inf.targetId) {
     const s = survivors.find((x) => x.id === inf.targetId);
@@ -854,12 +1029,14 @@ export function applyExplosion(
   survivors: Survivor[],
   fx: CombatFx,
   fire = false,
+  plasma = false,
 ): void {
   sfx.explode();
   fx.decals.push({
     pos: { ...pos },
     life: fire ? 3 : 0.8,
-    color: fire ? "#d4782a" : "#d4d4d4",
+    // Effects keys the blast colour off this (orange fire, blue plasma)
+    color: fire ? "#d4782a" : plasma ? PLASMA_BLAST_COLOR : "#d4d4d4",
     radius,
   });
   const born: Infected[] = [];

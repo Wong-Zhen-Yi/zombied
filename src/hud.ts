@@ -1,7 +1,8 @@
 import { sfx } from "./audio";
 import type { Game } from "./game";
-import { WEAPONS } from "./weapons";
-import type { WeaponId } from "./types";
+import { grenadeCount } from "./grenades";
+import { GRENADE_ORDER, WEAPONS } from "./weapons";
+import type { GrenadeKind, WeaponId } from "./types";
 
 const WEAPON_SHORT: Record<WeaponId, string> = {
   pistol: "PST",
@@ -11,7 +12,15 @@ const WEAPON_SHORT: Record<WeaponId, string> = {
   rifle: "RFL",
   br: "BR",
   sniper: "SNR",
+  sword: "SWD",
   melee: "SHV",
+};
+
+const GRENADE_SHORT: Record<GrenadeKind, string> = {
+  frag: "Frag",
+  plasma: "Plasma",
+  pipe: "Pipe",
+  molotov: "Molly",
 };
 
 function statusInfo(s: {
@@ -57,6 +66,8 @@ export function bindHud(game: Game): void {
   const crosshair = document.getElementById("crosshair")!;
   const hitMarker = document.getElementById("hit-marker")!;
   const clickLock = document.getElementById("click-lock")!;
+  const scopeEl = document.getElementById("scope")!;
+  const scopeZoom = document.getElementById("scope-zoom")!;
 
   // Control settings (title + pause); saved to this browser only
   const settingsEl = document.getElementById("settings")!;
@@ -240,32 +251,56 @@ export function bindHud(game: Game): void {
       const w = WEAPONS[p.weapon];
       const magLow = p.mag <= Math.max(2, Math.floor(w.magSize * 0.2));
       const reloading = p.reloadTimer > 0;
-      const strip = data.weaponOrder
-        .map((id, i) => {
+      const pad = data.device === "pad";
+      // Two carried guns (Halo); the left-hand gun shows when dual-wielding
+      const slots = [0, 1]
+        .map((i) => {
+          const id = p.carry[i];
+          if (!id) return `<div class="wslot empty"><span class="key">${i + 1}</span>—</div>`;
           const active = id === p.weapon ? " active" : "";
-          return `<div class="wslot${active}"><span class="key">${i + 1}</span>${WEAPON_SHORT[id]}</div>`;
+          const key = pad ? (id === p.weapon ? "•" : "Y") : String(i + 1);
+          return `<div class="wslot${active}"><span class="key">${key}</span>${WEAPON_SHORT[id]}</div>`;
         })
         .join("");
-      const pad = data.device === "pad";
-      const item = (key: string, qty: number, lbl: string) =>
-        `<div class="item${qty <= 0 ? " empty" : ""}"><span class="key">${key}</span><span class="qty">${qty}</span><span class="lbl">${lbl}</span></div>`;
+      const leftSlot = p.left
+        ? `<div class="wslot left"><span class="key">${pad ? "LT" : "RMB"}</span>${WEAPON_SHORT[p.left.id]}</div>`
+        : "";
+      const item = (key: string, qty: number, lbl: string, sel = false) =>
+        `<div class="item${qty <= 0 ? " empty" : ""}${sel ? " sel" : ""}"><span class="key">${key}</span><span class="qty">${qty}</span><span class="lbl">${lbl}</span></div>`;
+      const nades = GRENADE_ORDER.map((g, i) =>
+        item(pad ? (g === p.grenade ? "RB" : "LB") : String(i + 3), grenadeCount(p, g), GRENADE_SHORT[g], g === p.grenade),
+      ).join("");
+
+      const counts = (mag: number, reserve: number, infinite: boolean, low: boolean) =>
+        `<span class="mag${low ? " low" : ""}">${mag}</span><span class="reserve">/ ${infinite ? "∞" : reserve}</span>`;
+      let countsHtml: string;
+      if (w.sword) {
+        countsHtml = `<span class="mag${p.mag <= 20 ? " low" : ""}">${p.mag}</span><span class="reserve">% battery</span>`;
+      } else if (p.left) {
+        const lw = WEAPONS[p.left.id];
+        const lLow = p.left.mag <= Math.max(2, Math.floor(lw.magSize * 0.2));
+        countsHtml = `<span class="hand">L</span>${counts(p.left.mag, p.left.reserve, !!lw.infiniteReserve, lLow && p.left.reloadTimer <= 0)}
+          <span class="hand">R</span>${counts(p.mag, p.reserve, !!w.infiniteReserve, magLow && !reloading)}`;
+      } else {
+        countsHtml = counts(p.mag, p.reserve, !!w.infiniteReserve, magLow && !reloading);
+      }
+      const name = p.left
+        ? `${WEAPONS[p.left.id].name} + ${w.name}`
+        : w.name;
 
       ammoPanel.innerHTML = `
         <div class="weapon-row">
-          <div class="weapon">${escapeHtml(w.name)}</div>
-          ${reloading ? `<div class="reload-flag">Reloading</div>` : ""}
+          <div class="weapon">${escapeHtml(name)}</div>
+          ${reloading || (p.left?.reloadTimer ?? 0) > 0 ? `<div class="reload-flag">Reloading</div>` : ""}
         </div>
-        <div class="counts">
-          <span class="mag${magLow && !reloading ? " low" : ""}">${p.mag}</span>
-          <span class="reserve">/ ${w.infiniteReserve ? "∞" : p.reserve}</span>
-        </div>
-        <div class="weapon-strip">${strip}</div>
+        <div class="counts${p.left ? " dual" : ""}">${countsHtml}</div>
+        <div class="weapon-strip">${leftSlot}${slots}</div>
         <div class="items">
           ${item(pad ? "↑" : "H", p.medkits, "Kit")}
           ${item(pad ? "↓" : "X", p.pills, "Pills")}
-          ${item(pad ? "RB" : "G", p.pipes, "Pipe")}
-          ${item(pad ? "LB" : "Q", p.molotovs, "Molly")}
         </div>
+        <div class="items nades">${nades}</div>
+        <div class="nade-hint">${pad ? "RB throw · LB next" : "G throw · Q next"}</div>
       `;
 
       // Health vignette only when shields are down (Halo feel)
@@ -296,6 +331,9 @@ export function bindHud(game: Game): void {
     hitMarker.classList.toggle("head", marking && data.hitKind === "head");
     hitMarker.classList.toggle("kill", marking && data.hitKind === "kill");
     crosshair.classList.toggle("on-enemy", !!data.aimOnEnemy);
+    scopeEl.classList.toggle("hidden", !data.scoped || data.phase !== "playing");
+    crosshair.classList.toggle("scoped", !!data.scoped);
+    if (data.scoped) scopeZoom.textContent = `${data.zoomX}×`;
 
     if (data.prompt) {
       // Show the controller button when playing on a pad

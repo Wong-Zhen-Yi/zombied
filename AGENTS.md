@@ -24,7 +24,9 @@ No accounts, no telemetry, no user save data in-repo. Do not commit secrets. Dem
 | `src/effects.ts` | Particles, tracers, decals, muzzle and blast lights |
 | `src/textures.ts` | Procedural canvas textures (no image assets) |
 | `src/audio.ts` | Procedural SFX; master gain fixed at 0.1 |
-| `src/combat.ts` / `weapons.ts` | Guns, shove, utilities |
+| `src/combat.ts` / `weapons.ts` | Hitscan + bursts, melee lunge / shove / sword, explosions; weapon defs |
+| `src/loadout.ts` | Two-weapon carry, swaps, dropped guns, dual-wield (`withLeft`) |
+| `src/grenades.ts` | Frag / plasma / pipe / molotov throws, arcs, sticking, detonation |
 | `src/hitzones.ts` | Per-form head / torso / limb hit zones (match `makeFloodBody`) |
 | `src/ai.ts` / `director.ts` | Bots + AI Director |
 | `src/map.ts` | Outskirts map (`createOutskirtsLevel`) |

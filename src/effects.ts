@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { CombatFx, Impact } from "./combat";
+import { PLASMA_BLAST_COLOR, type CombatFx, type Impact } from "./combat";
 import { glowTexture, splatTexture } from "./textures";
 import type { BulletTrace, Decal } from "./types";
 
@@ -264,6 +264,7 @@ export class Effects {
       let mesh = this.decals.get(d);
       const blast = d.radius >= 80;
       const fire = blast && d.color === "#d4782a";
+      const plasma = blast && d.color === PLASMA_BLAST_COLOR;
       const at = this.to.set(d.pos.x, 4, d.pos.y);
       if (!mesh) {
         mesh = new THREE.Mesh(
@@ -286,7 +287,7 @@ export class Effects {
 
         const up = at.clone().setY(24);
         if (blast) {
-          this.glow.emit(up, { count: 70, color: 0xff8a2a, boost: 2.5, speed: 130, size: 22, life: 0.5, gravity: 90 });
+          this.glow.emit(up, { count: 70, color: plasma ? 0x60b8ff : 0xff8a2a, boost: 2.5, speed: 130, size: 22, life: 0.5, gravity: 90 });
           this.matter.emit(up, { count: 26, color: 0x75685a, speed: 55, size: 44, life: 1.4, gravity: -25 });
           this.blastLight.position.copy(up);
           this.blastTime = 0.45;
