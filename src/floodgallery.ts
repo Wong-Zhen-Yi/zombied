@@ -4,9 +4,12 @@ import * as THREE from "three";
 import { makeFloodBody } from "./shapes";
 import { FLOOD_HEIGHT, zonesFor } from "./hitzones";
 import { loadCombatForm } from "./combatform";
+import { loadModelPack } from "./modelpack";
 import type { InfectedKind } from "./types";
 
 await loadCombatForm();
+await loadModelPack();
+const armLost = new URLSearchParams(location.search).has("armlost");
 
 const ALL: [InfectedKind, number][] = [
   ["infection", 7], ["combat", 12], ["stalker", 13], ["whip", 14], ["ranged", 15], ["carrier", 20], ["pure", 30],
@@ -48,6 +51,11 @@ for (const [kind, radius] of KINDS) {
   x += spacing / 2;
   const group = makeFloodBody(kind, radius, FLOOD_HEIGHT[kind]);
   group.position.x = x;
+  if (armLost) {
+    const arm = group.getObjectByName("blade-arm"), stump = group.getObjectByName("arm-stump");
+    if (arm) arm.visible = false;
+    if (stump) stump.visible = true;
+  }
   group.rotation.y = side ? Math.PI / 2 : -.35;
   group.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = o.receiveShadow = true; });
   scene.add(group);

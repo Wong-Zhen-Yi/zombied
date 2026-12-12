@@ -507,6 +507,8 @@ export class View3D {
       if (inf.armLost && !rec.armGone) {
         const arm = rec.mesh.getObjectByName("blade-arm");
         if (arm) arm.visible = false;
+        const stump = rec.mesh.getObjectByName("arm-stump");
+        if (stump) stump.visible = true;
         rec.armGone = true;
       }
       rec.mesh.position.set(inf.pos.x, inf.elev, inf.pos.y);

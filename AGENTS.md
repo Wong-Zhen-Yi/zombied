@@ -22,6 +22,7 @@ No accounts, no telemetry, no user save data in-repo. Do not commit secrets. Dem
 | `src/shapes.ts` | Box/cylinder primitives for guns, bodies, pickups |
 | `src/floodmodels.ts` | Procedural Flood forms (all but the combat form) |
 | `src/combatsculpt.ts` / `combatform.ts` | Sculpted combat form: shape source, and the skinned in-game copy loaded from `combatform.bin`. After changing the shape run `npm run bake:combatform` |
+| `src/modelpack.ts` | Loads the optional `.rmf` enemy models (`*_forms/`) over the built-in bodies; static pose, materials made in code |
 | `src/atmosphere.ts` | Sky, sun shadows, bloom and colour grade |
 | `src/gpu.ts` | GPU detection (software / integrated / discrete), graphics presets, dynamic resolution, saved graphics settings |
 | `src/effects.ts` | Particles, tracers, decals, muzzle and blast lights |
