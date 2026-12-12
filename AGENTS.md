@@ -21,6 +21,7 @@ No accounts, no telemetry, no user save data in-repo. Do not commit secrets. Dem
 | `src/view3d.ts` | Three.js scene / FPS camera |
 | `src/shapes.ts` | Box/cylinder primitives for guns, bodies, pickups |
 | `src/atmosphere.ts` | Sky, sun shadows, bloom and colour grade |
+| `src/gpu.ts` | GPU detection (software / integrated / discrete), graphics presets, dynamic resolution, saved graphics settings |
 | `src/effects.ts` | Particles, tracers, decals, muzzle and blast lights |
 | `src/textures.ts` | Procedural canvas textures (no image assets) |
 | `src/audio.ts` | Procedural SFX (layered guns, Flood voices), shared AudioContext, SFX / music buses and audio settings; SFX master 0.1 at 100% |

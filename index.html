@@ -58,9 +58,27 @@
                 <label><input id="vibration" type="checkbox" /> Vibration</label>
                 <label title="Turn off if the view spins over remote desktop"><input id="raw-mouse" type="checkbox" /> Raw mouse input</label>
               </div>
+              <label>Graphics
+                <select id="gfx-quality">
+                  <option value="auto">Auto (match GPU)</option>
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                  <option value="ultra">Ultra</option>
+                </select>
+                <output id="gfx-active"></output>
+              </label>
+              <div class="checks">
+                <label title="Lowers render resolution when frames run long"><input id="dyn-res" type="checkbox" /> Dynamic resolution</label>
+                <label><input id="show-fps" type="checkbox" /> Show FPS</label>
+              </div>
+              <p id="gpu-info" class="gpu-info"></p>
+              <p id="gpu-warn" class="gpu-warn hidden" role="alert">
+                No GPU acceleration: the browser is drawing on the CPU. Turn on hardware acceleration in the browser settings (Chrome / Edge: Settings → System), then restart the browser.
+              </p>
             </div>
           </div>
-          <button id="start-btn" type="button">Drop into Outskirts (click, or press Start)</button>
+          <button id="start-btn" type="button">Start AI Playtest</button>
         </div>
         <div id="pause-screen" class="panel hidden">
           <h2>Paused</h2>
@@ -99,6 +117,8 @@
         <div id="ammo-panel" aria-label="Weapon and inventory"></div>
         <div id="prompt" role="status"></div>
         <div id="subtitle" aria-live="polite"></div>
+        <div id="fps" class="hidden" aria-hidden="true"></div>
+        <div id="gpu-lost" class="hidden" role="alert">GPU reset · waiting for the graphics driver…</div>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
