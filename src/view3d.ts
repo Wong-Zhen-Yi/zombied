@@ -3,6 +3,17 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Atmosphere } from "./atmosphere";
 import type { CombatFx } from "./combat";
 import { Effects } from "./effects";
+import {
+  autoQuality,
+  detectGpu,
+  DynamicResolution,
+  loadGraphicsSettings,
+  QUALITY_PROFILES,
+  saveGraphicsSettings,
+  type FixedQuality,
+  type GpuInfo,
+  type GraphicsSettings,
+} from "./gpu";
 import { FLOOD_FORM_LABEL } from "./entities";
 import { FLOOD_HEIGHT } from "./hitzones";
 import { RISE_TIME } from "./hostiles";
@@ -83,8 +94,28 @@ export class View3D {
   private viewmodelBasePos = new THREE.Vector3(14, -12, -26);
   private viewmodelBaseRot = new THREE.Euler(0.08, Math.PI, 0.12);
 
+  /** GPU WebGL is running on, read once at startup. */
+  readonly gpu: GpuInfo;
+  readonly graphics: GraphicsSettings = loadGraphicsSettings();
+  /** Preset actually in use (resolves `auto`). */
+  activeQuality: FixedQuality = "high";
+  /** True while the GPU has dropped the WebGL context (driver reset, sleep, etc.). */
+  contextLost = false;
+  /** Smoothed frames per second, for the optional counter. */
+  fps = 60;
+  private dynRes = new DynamicResolution();
+  private lastRender = 0;
+
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
+    // Three.js calls preventDefault on loss so the browser will try to restore it
+    canvas.addEventListener("webglcontextlost", () => {
+      this.contextLost = true;
+    });
+    canvas.addEventListener("webglcontextrestored", () => {
+      this.contextLost = false;
+      this.applyGraphics();
+    });
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: false,
@@ -92,7 +123,7 @@ export class View3D {
       preserveDrawingBuffer: true,
       powerPreference: "high-performance",
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    this.gpu = detectGpu(this.renderer);
     // Old Mombasa coastal daylight — bright equatorial sky
     this.renderer.setClearColor(0x9ad0ec, 1);
 
@@ -104,7 +135,26 @@ export class View3D {
     this.effects = new Effects(this.scene);
 
     this.scene.add(this.wallGroup);
+    this.applyGraphics();
+  }
+
+  /** Re-read graphics settings: preset, pixel ratio and post stack. */
+  applyGraphics(): void {
+    const g = this.graphics;
+    this.activeQuality = g.quality === "auto" ? autoQuality(this.gpu) : g.quality;
+    this.atmosphere.applyQuality(QUALITY_PROFILES[this.activeQuality]);
+    this.dynRes.reset();
     this.resize();
+  }
+
+  saveGraphics(): void {
+    saveGraphicsSettings(this.graphics);
+    this.applyGraphics();
+  }
+
+  /** Current render scale from dynamic resolution (1 = full). */
+  get renderScale(): number {
+    return this.dynRes.scale;
   }
 
   resize(): void {
@@ -112,6 +162,9 @@ export class View3D {
     const h = window.innerHeight;
     this.canvas.width = w;
     this.canvas.height = h;
+    const cap = QUALITY_PROFILES[this.activeQuality].pixelRatioCap;
+    const scale = this.graphics.dynamicResolution ? this.dynRes.scale : 1;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, cap) * scale);
     this.renderer.setSize(w, h, false);
     this.atmosphere.setSize(w, h);
     this.effects.setViewportHeight(h * this.renderer.getPixelRatio());
@@ -720,6 +773,12 @@ export class View3D {
   }
 
   render(): void {
+    const now = performance.now();
+    const ms = this.lastRender ? now - this.lastRender : 16.7;
+    this.lastRender = now;
+    if (ms > 0 && ms < 250) this.fps += (1000 / ms - this.fps) * 0.05;
+    if (this.contextLost) return;
+    if (this.graphics.dynamicResolution && this.dynRes.sample(ms)) this.resize();
     this.atmosphere.render();
   }
 
