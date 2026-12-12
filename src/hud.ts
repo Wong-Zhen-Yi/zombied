@@ -64,6 +64,7 @@ export function bindHud(game: Game): void {
   const stickInput = document.getElementById("stick-sens") as HTMLInputElement;
   const stickVal = document.getElementById("stick-sens-val")!;
   const invertInput = document.getElementById("invert-y") as HTMLInputElement;
+  const rawInput = document.getElementById("raw-mouse") as HTMLInputElement;
   const syncSettings = () => {
     const st = game.input.settings;
     // Slider 1–100 maps to 0.0002–0.006 rad/px; 25 ≈ default 0.0015
@@ -72,6 +73,7 @@ export function bindHud(game: Game): void {
     stickInput.value = String(st.stickSens.toFixed(1));
     stickVal.textContent = st.stickSens.toFixed(1);
     invertInput.checked = st.invertY;
+    rawInput.checked = st.rawMouse;
   };
   syncSettings();
   sensInput.addEventListener("input", () => {
@@ -86,6 +88,11 @@ export function bindHud(game: Game): void {
   });
   invertInput.addEventListener("change", () => {
     game.input.settings.invertY = invertInput.checked;
+    game.input.saveSettings();
+  });
+  rawInput.addEventListener("change", () => {
+    // Takes effect the next time the mouse is captured.
+    game.input.settings.rawMouse = rawInput.checked;
     game.input.saveSettings();
   });
 

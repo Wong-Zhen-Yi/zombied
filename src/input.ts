@@ -5,6 +5,11 @@ export interface LookSettings {
   /** Max stick turn speed (radians / second). */
   stickSens: number;
   invertY: boolean;
+  /**
+   * Ask for raw (unaccelerated) pointer-lock movement where supported.
+   * Turn off to A/B test over remote-desktop links.
+   */
+  rawMouse: boolean;
 }
 
 const SETTINGS_KEY = "zombied.look";
@@ -12,14 +17,31 @@ export const DEFAULT_LOOK: LookSettings = {
   mouseSens: 0.0015,
   stickSens: 3.2,
   invertY: false,
+  rawMouse: true,
 };
 
-/**
- * A single mousemove bigger than this (px) is treated as a glitch and dropped.
- * Remote desktop links and some browsers emit huge jumps under pointer lock
- * (the cursor re-centres and the delta is reported), which spins the camera.
+/*
+ * Pointer-lock spike filter. See docs/remote-mouse-spikes.md.
+ *
+ * Browsers that implement pointer lock by warping the cursor back to the
+ * centre can leak that warp as one huge movementX/Y (often about half the
+ * window), mostly right after the lock changes. A real flick ramps up over
+ * several events, so instead of a fixed cut-off an event is only dropped when
+ * it is both large and far bigger than the motion just before it.
  */
-const MOUSE_SPIKE_PX = 180;
+/** Ignore movement for this long after the lock is gained. */
+const LOCK_SETTLE_MS = 100;
+/** Events at or under this size (px on either axis) are always kept. */
+const SPIKE_MIN_PX = 200;
+/** A larger event is a spike if it is this many times the previous one. */
+const SPIKE_RATIO = 4;
+/** Motion older than this no longer counts as "the motion just before". */
+const SPIKE_HISTORY_MS = 50;
+
+/** `?mouselog` in the URL logs every pointer-lock mousemove to the console. */
+const MOUSE_LOG =
+  typeof location !== "undefined" &&
+  new URLSearchParams(location.search).has("mouselog");
 
 const STICK_DEADZONE = 0.16;
 const TRIGGER_THRESHOLD = 0.35;
@@ -87,6 +109,12 @@ export class Input {
   onMenuButton: (() => void) | null = null;
 
   private canvas: HTMLCanvasElement;
+  /** Spike filter state (see SPIKE_* constants). */
+  private lockedAt = 0;
+  private lastMoveAt = 0;
+  private lastMoveMag = 0;
+  /** Delta of the previous event if it was dropped as a spike, else null. */
+  private lastSpike: { dx: number; dy: number } | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -116,13 +144,43 @@ export class Input {
     document.addEventListener("pointerlockchange", () => {
       this.pointerLocked = document.pointerLockElement === this.canvas;
       if (!this.pointerLocked) this.mouse.down = false;
+      this.lockedAt = performance.now();
+      this.lastMoveMag = 0;
+      this.lastSpike = null;
     });
 
     document.addEventListener("mousemove", (e) => {
       if (!this.pointerLocked) return;
       const dx = e.movementX;
       const dy = e.movementY;
-      if (Math.abs(dx) > MOUSE_SPIKE_PX || Math.abs(dy) > MOUSE_SPIKE_PX) return;
+      const now = performance.now();
+      const mag = Math.max(Math.abs(dx), Math.abs(dy));
+      const recent = now - this.lastMoveAt <= SPIKE_HISTORY_MS;
+      const prev = recent ? this.lastMoveMag : 0;
+      const spike = recent ? this.lastSpike : null;
+      let drop: "" | "settle" | "spike" | "warp-back" = "";
+      if (now - this.lockedAt < LOCK_SETTLE_MS) drop = "settle";
+      else if (mag > SPIKE_MIN_PX) {
+        if (spike) {
+          // Right after a dropped spike: the same direction again is a fast
+          // flick (keep it); the opposite direction is the warp snapping back.
+          if (dx * spike.dx + dy * spike.dy < 0) drop = "warp-back";
+        } else if (mag > prev * SPIKE_RATIO) {
+          drop = "spike";
+        }
+      }
+      if (MOUSE_LOG) {
+        console.debug(
+          `[mouse] dx=${dx} dy=${dy} dt=${(now - this.lastMoveAt).toFixed(1)}ms` +
+            (drop ? ` DROP(${drop})` : ""),
+        );
+      }
+      this.lastMoveAt = now;
+      this.lastMoveMag = mag;
+      // A genuinely fast flick that starts from rest loses only its first
+      // event: the next one in the same direction is kept.
+      this.lastSpike = drop === "spike" ? { dx, dy } : null;
+      if (drop) return;
       const s = this.settings;
       this.look.yaw -= dx * s.mouseSens;
       this.look.pitch -= dy * s.mouseSens * (s.invertY ? -1 : 1);
@@ -167,6 +225,15 @@ export class Input {
     const el = this.canvas as HTMLCanvasElement & {
       requestPointerLock(opts?: { unadjustedMovement?: boolean }): Promise<void> | void;
     };
+    if (!this.settings.rawMouse) {
+      try {
+        const q = el.requestPointerLock();
+        if (q && typeof q.catch === "function") q.catch(() => {});
+      } catch {
+        /* ignore */
+      }
+      return;
+    }
     try {
       const p = el.requestPointerLock({ unadjustedMovement: true });
       if (p && typeof p.catch === "function") {
