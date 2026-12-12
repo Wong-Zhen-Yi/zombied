@@ -42,6 +42,7 @@ export class FloodVoices {
       sfx.flood(kind, c, vol(kind, pos));
 
     for (const inf of infected) {
+      if (inf.kind === "raider" || inf.corpse?.survivorColor) continue;
       seen.add(inf.id);
       const p = this.prev.get(inf.id);
       const dead = inf.state === "dead" || inf.state === "exploded";

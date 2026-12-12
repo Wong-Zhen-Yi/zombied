@@ -210,13 +210,14 @@ export class Effects {
       if (!mesh) {
         this.from.set(t.from.x, t.from.y, t.from.z);
         this.to.set(t.to.x, t.to.y, t.to.z);
+        const color = t.plasma ? 0x56dfff : 0xffd080;
         if (muzzle && this.from.distanceTo(eye) < 12) this.from.copy(muzzle);
-        else this.glow.emit(this.from, { count: 3, color: 0xffb050, boost: 3, speed: 12, size: 12, life: 0.07 });
+        else this.glow.emit(this.from, { count: 3, color, boost: 3, speed: 12, size: 12, life: 0.07 });
 
         mesh = new THREE.Mesh(
           this.tracerGeo,
           new THREE.MeshBasicMaterial({
-            color: new THREE.Color(0xffd080).multiplyScalar(2.5),
+            color: new THREE.Color(color).multiplyScalar(2.5),
             transparent: true,
             blending: THREE.AdditiveBlending,
             depthWrite: false,
@@ -224,12 +225,13 @@ export class Effects {
         );
         const dir = this.to.clone().sub(this.from);
         const length = dir.length();
-        mesh.scale.set(0.35, length, 0.35);
+        const width = t.plasma ? 0.85 : 0.35;
+        mesh.scale.set(width, length, width);
         mesh.quaternion.setFromUnitVectors(UP, dir.normalize());
         mesh.position.copy(this.from).addScaledVector(dir, length / 2);
         this.scene.add(mesh);
         this.tracers.set(t, mesh);
-        this.glow.emit(this.to, { count: 7, color: 0xffc870, boost: 2.5, speed: 55, size: 4, life: 0.22, gravity: 220 });
+        this.glow.emit(this.to, { count: 7, color, boost: 2.5, speed: 55, size: 4, life: 0.22, gravity: 220 });
         this.matter.emit(this.to, { count: 3, color: 0x9a8c78, speed: 16, size: 11, life: 0.4 });
       }
       (mesh.material as THREE.MeshBasicMaterial).opacity = Math.min(0.8, t.life * 14);

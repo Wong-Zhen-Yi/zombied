@@ -5,6 +5,7 @@ import type { CombatFx } from "./combat";
 import { Effects } from "./effects";
 import { FLOOD_FORM_LABEL } from "./entities";
 import { FLOOD_HEIGHT } from "./hitzones";
+import { RISE_TIME } from "./hostiles";
 import { WALL_HEIGHT } from "./map";
 import { onGround } from "./world";
 import { aimFov, HIP_FOV, WEAPONS } from "./weapons";
@@ -13,6 +14,7 @@ import {
   makeFloodBody,
   makeLeftViewmodel,
   makePickupMesh,
+  makeRaiderBody,
   makeViewmodel,
   makeWorldGun,
 } from "./shapes";
@@ -379,7 +381,7 @@ export class View3D {
       const hideLocal = s.id === localId && s.state !== "dead";
       rec.mesh.visible = !hideLocal && s.state !== "dead";
       if (s.state === "dead") {
-        rec.mesh.visible = true;
+        rec.mesh.visible = !s.corpseRecorded;
         rec.mesh.rotation.z = Math.PI / 2;
       } else if (s.state === "incap") {
         rec.mesh.rotation.z = Math.PI / 2;
@@ -403,12 +405,14 @@ export class View3D {
     // Infected
     const seenI = new Set<string>();
     for (const inf of infected) {
-      if (inf.state === "dead" || inf.state === "exploded") continue;
+      if (inf.state === "exploded" || (inf.state === "dead" && !inf.corpse)) continue;
       seenI.add(inf.id);
       let rec = this.infectedMeshes.get(inf.id);
       if (!rec) {
         const h = FLOOD_HEIGHT[inf.kind];
-        const group = makeFloodBody(inf.kind, inf.radius, h);
+        const group = inf.corpse?.survivorColor
+          ? makeCharacterBody(inf.radius, h, inf.corpse.survivorColor)
+          : inf.kind === "raider" ? makeRaiderBody(inf.radius, h) : makeFloodBody(inf.kind, inf.radius, h);
         // Yaw first, then lean in the body's own frame (stagger)
         group.rotation.order = "YXZ";
         if (inf.kind !== "combat" && inf.kind !== "infection") {
@@ -423,7 +427,24 @@ export class View3D {
         this.scene.add(group);
         this.infectedMeshes.set(inf.id, rec);
       }
-      animateLegs(rec, inf.pos.x, inf.pos.y, true);
+      const weapon = inf.gun?.id;
+      if (rec.weapon !== weapon) {
+        if (rec.gun) {
+          rec.mesh.remove(rec.gun);
+          disposeObject(rec.gun);
+        }
+        rec.gun = weapon ? makeWorldGun(weapon) : undefined;
+        if (rec.gun) {
+          rec.gun.position.set(inf.radius * 0.85, FLOOD_HEIGHT[inf.kind] * 0.59, 9);
+          rec.gun.rotation.set(0, 0, -0.16);
+          setShadows(rec.gun);
+          rec.mesh.add(rec.gun);
+        }
+        rec.weapon = weapon;
+      }
+      const down = !!inf.corpse;
+      if (rec.label) rec.label.visible = !down;
+      animateLegs(rec, inf.pos.x, inf.pos.y, !down && !inf.rising);
       if (inf.kind === "carrier" || inf.kind === "infection") {
         const swell = Math.sin(now / 260 + rec.mesh.id) * 0.05;
         rec.mesh.scale.set(1 + swell, 1 - swell, 1 + swell);
@@ -440,6 +461,18 @@ export class View3D {
       const heavyReel = inf.staggerMax > 0.3;
       rec.mesh.rotation.x = -Math.sin(reel * Math.PI) * (heavyReel ? 0.45 : 0.14);
       rec.mesh.rotation.z = heavyReel ? Math.sin(reel * Math.PI * 3) * 0.08 * reel : 0;
+      if (down) {
+        const imminent = inf.corpse?.rise;
+        const twitch = imminent != null ? 0.04 + 0.12 * Math.max(0, 1 - imminent / 4) : 0;
+        rec.mesh.rotation.x = Math.PI / 2 + twitch * Math.sin(now / 47 + rec.mesh.id);
+        rec.mesh.rotation.z = twitch * Math.sin(now / 66);
+        rec.mesh.position.y += 7;
+      } else if (inf.rising) {
+        rec.mesh.rotation.x = Math.PI / 2 * (inf.rising / RISE_TIME) ** 1.6;
+        rec.mesh.position.y += 7 * inf.rising / RISE_TIME;
+      } else if (inf.leap) {
+        rec.mesh.rotation.x = 0.3;
+      }
     }
     for (const [id, rec] of this.infectedMeshes) {
       if (!seenI.has(id)) {

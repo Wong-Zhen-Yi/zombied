@@ -36,6 +36,7 @@ export const FLOOD_HEIGHT: Record<InfectedKind, number> = {
   whip: 50,
   ranged: 56,
   pure: 88,
+  raider: 58,
 };
 
 /** Damage scale for limb hits (head uses the weapon's multiplier). */
@@ -124,6 +125,13 @@ function buildZones(kind: InfectedKind, R: number, H: number): ZoneShape[] {
         ...legs(R, legH, 0.5, R * 0.45),
       ];
     }
+    case "raider":
+      return [
+        { zone: "head", x: 0, y: H * 0.86, z: 1, r: 8 },
+        { zone: "torso", x: 0, y: H * 0.57, z: 0, r: 12, ry: 15 },
+        ...[-1, 1].map((side) => ({ zone: "arm" as const, x: side * 14, y: H * 0.66, z: 1, r: 7 })),
+        ...legs(R, H * 0.41, 0.42, 7),
+      ];
     default: {
       // combat: blade arm on its left, tendril on its right
       const legH = H * 0.32;

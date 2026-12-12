@@ -18,7 +18,7 @@ export const GRAVITY = 820;
 export const SURVIVOR_HEIGHT = 62;
 /** Ledge a survivor bot will jump onto (a jump reaches ~51). */
 export const JUMP_CLIMB = 44;
-/** Ledge a stalker or infection form will leap onto. */
+/** Ledge a combat form, stalker or infection form will leap onto. */
 export const LEAP_CLIMB = 92;
 const MAX_FALL = 1400;
 
@@ -434,6 +434,27 @@ export class World {
     return Math.abs(e - be) <= STEP ? need : -1;
   }
 
+  /**
+   * A short ballistic route across a gap or onto a ledge. Validate the
+   * whole body's arc against walls and ceilings before committing to it.
+   */
+  floodLeap(b: Body, goal: NavPoint, height: number): { time: number; vy: number } | null {
+    const distance = Math.hypot(goal.x - b.pos.x, goal.y - b.pos.y);
+    const rise = goal.elev - b.elev;
+    if (distance < 28 || distance > 185 || rise < -35 || rise > LEAP_CLIMB) return null;
+    const time = Math.max(0.52, distance / 310, rise > STEP ? 0.72 : 0);
+    const vy = rise / time + GRAVITY * (time / 2 + 0.025);
+    for (let i = 1; i <= 12; i++) {
+      const f = i / 12;
+      const t = f * time;
+      const x = b.pos.x + (goal.x - b.pos.x) * f;
+      const y = b.pos.y + (goal.y - b.pos.y) * f;
+      const elev = b.elev + vy * t - GRAVITY * t * t / 2;
+      if (this.resolve(x, y, b.radius, elev, height).pushed) return null;
+    }
+    return { time, vy };
+  }
+
   private buildGraph(): void {
     const nodes = this.nodes;
     this.edges = nodes.map(() => []);
@@ -445,8 +466,12 @@ export class World {
         const d = Math.hypot(a.x - b.x, a.y - b.y);
         if (d > 440 || b.elev - a.elev > LEAP_CLIMB + STEP) continue;
         const climb = this.walkTest(a.x, a.y, a.elev, b.x, b.y, b.elev, LEAP_CLIMB);
-        if (climb < 0) continue;
-        this.edges[i]!.push({ to: j, climb, cost: d + (climb > STEP ? 60 : 0) });
+        if (climb >= 0) {
+          this.edges[i]!.push({ to: j, climb, cost: d + (climb > STEP ? 60 : 0) });
+        } else if (a.elev > STEP && b.elev > STEP &&
+                   this.floodLeap({ pos: a, elev: a.elev, radius: 13, ground: a.elev, velY: 0 }, b, 50)) {
+          this.edges[i]!.push({ to: j, climb: LEAP_CLIMB, cost: d + 35 });
+        }
       }
     }
   }
@@ -539,8 +564,8 @@ export class World {
     goalGround: number,
     climb: number,
     dt: number,
-  ): Vec2 {
-    const goal = { x: goalX, y: goalY };
+  ): NavPoint {
+    const goal = { x: goalX, y: goalY, elev: goalGround };
     if (!this.nodes.length) return goal;
     nav.timer -= dt;
     if (nav.timer <= 0) {
@@ -570,7 +595,6 @@ export class World {
       else break;
     }
     if (!nav.path.length) return goal;
-    const n = this.nodes[nav.path[0]!]!;
-    return { x: n.x, y: n.y };
+    return this.nodes[nav.path[0]!]!;
   }
 }

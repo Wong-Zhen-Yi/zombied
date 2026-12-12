@@ -13,6 +13,7 @@ const WEAPON_SHORT: Record<WeaponId, string> = {
   br: "BR",
   sniper: "SNR",
   sword: "SWD",
+  arc: "ARC",
   melee: "SHV",
 };
 

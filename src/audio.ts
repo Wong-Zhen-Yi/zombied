@@ -103,6 +103,13 @@ const GUN_VOICES: Record<string, GunVoice> = {
     tail: [1000, 0.2, 0.15],
     ring: [1650, 1500, 0.07, 0.07, "triangle"],
   },
+  arc: {
+    crack: [2900, 0.018, 0.22],
+    body: [1700, 3.4, 0.09, 0.35],
+    thump: [260, 70, 0.1, 0.26],
+    tail: [1200, 0.17, 0.1],
+    ring: [1900, 480, 0.13, 0.34, "triangle"],
+  },
   // Supersonic snap and a long rolling tail
   sniper: {
     crack: [5200, 0.03, 0.85],

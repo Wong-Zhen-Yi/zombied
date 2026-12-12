@@ -118,17 +118,38 @@ function firstInfectedHit(
   end: P3,
   infected: Infected[],
   maxT: number,
+  accepts: (inf: Infected) => boolean,
 ): { inf: Infected; hit: ZoneHit } | null {
   let best: { inf: Infected; hit: ZoneHit } | null = null;
   for (const inf of infected) {
-    if (inf.state === "dead" || inf.state === "exploded") continue;
-    const hit = rayHitInfected(origin, end, inf);
+    if (!accepts(inf)) continue;
+    const hit = inf.corpse ? rayHitCorpse(origin, end, inf) : rayHitInfected(origin, end, inf);
     if (hit && hit.t < (best ? best.hit.t : maxT)) best = { inf, hit };
   }
   return best;
 }
 
-/** What the crosshair is on: the first Flood form within `range`, if any. */
+function rayHitCorpse(from: P3, to: P3, inf: Infected): ZoneHit | null {
+  const center = corpseCenter(inf);
+  const t = raySphereT(from, to, center, 19, 0.5);
+  if (t === null) return null;
+  return {
+    t, zone: "torso", sever: false,
+    point: { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t, z: from.z + (to.z - from.z) * t },
+  };
+}
+
+/** Centre of the torso once the model has fallen forward onto the ground. */
+export function corpseCenter(inf: Infected): P3 {
+  const offset = FLOOD_HEIGHT[inf.kind] * 0.54;
+  return {
+    x: inf.pos.x + Math.cos(inf.facing) * offset,
+    y: inf.elev + 8,
+    z: inf.pos.y + Math.sin(inf.facing) * offset,
+  };
+}
+
+/** First hostile or intact corpse under the crosshair within weapon range. */
 export function aimTarget(
   origin: P3,
   yaw: number,
@@ -138,7 +159,7 @@ export function aimTarget(
   infected: Infected[],
 ): { inf: Infected; hit: ZoneHit } | null {
   const end = shotEnd(origin, yaw, pitch, range);
-  return firstInfectedHit(origin, end, infected, world.raycast(origin, end));
+  return firstInfectedHit(origin, end, infected, world.raycast(origin, end), isShootable);
 }
 
 /**
@@ -250,8 +271,9 @@ export function tryFire(
   }
 
   // Damage per form this trigger pull, so a shotgun blast reacts as one hit
-  const struck = new Map<Infected, number>();
+  const struck = new Map<Infected, { damage: number; head: boolean }>();
   let headshot = false;
+  let corpseHit = false;
   let killed = false;
   for (let p = 0; p < weapon.pellets; p++) {
     const yaw = baseYaw + randRange(-spread, spread);
@@ -259,7 +281,7 @@ export function tryFire(
     const end = shotEnd(origin, yaw, pitch, weapon.range);
     let bestT = world.raycast(origin, end);
 
-    const infHit = firstInfectedHit(origin, end, infected, bestT);
+    const infHit = firstInfectedHit(origin, end, infected, bestT, isShootable);
     if (infHit) bestT = infHit.hit.t;
 
     let hitSurv: Survivor | null = null;
@@ -280,12 +302,17 @@ export function tryFire(
       z: origin.z + (end.z - origin.z) * bestT,
     };
 
-    fx.traces.push({ from: { ...origin }, to: { ...hitPos }, life: 0.05 });
+    fx.traces.push({ from: origin, to: hitPos, life: weapon.id === "arc" ? 0.11 : 0.05, plasma: weapon.id === "arc" });
 
     if (hitSurv) {
       damageSurvivor(hitSurv, Math.ceil(weapon.damage * 0.3), fx, "ff");
     } else if (infHit) {
       const { inf, hit } = infHit;
+      if (inf.corpse) {
+        damageCorpse(inf, weapon.damage);
+        corpseHit = true;
+        continue;
+      }
       const mult =
         hit.zone === "head"
           ? weapon.headshotMult
@@ -298,9 +325,10 @@ export function tryFire(
         fx.impacts.push({ pos: hit.point, kind: "head", life: 0.25 });
       }
       if (hit.sever) damageArm(inf, dmg, hit.point, fx);
-      infected.push(...damageInfected(inf, dmg, fx, survivors));
-      struck.set(inf, (struck.get(inf) ?? 0) + dmg);
-      if (isDown(inf)) killed = true;
+      const tally = struck.get(inf) ?? { damage: 0, head: false };
+      tally.damage += dmg;
+      tally.head ||= hit.zone === "head";
+      struck.set(inf, tally);
     } else if (bestT < 1) {
       fx.decals.push({
         pos: { x: hitPos.x, y: hitPos.z },
@@ -311,12 +339,89 @@ export function tryFire(
       });
     }
   }
-  for (const [inf, dmg] of struck) {
-    hitReact(inf, dmg, shooter.pos, survivors, !!weapon.heavy);
+  for (const [inf, { damage, head }] of struck) {
+    infected.push(...damageInfected(inf, damage, fx, survivors, !head));
+    hitReact(inf, damage, shooter.pos, survivors, !!weapon.heavy);
+    if (isDown(inf)) killed = true;
   }
-  if (struck.size > 0 && shooter.isPlayer) {
+  if ((struck.size > 0 || corpseHit) && shooter.isPlayer) {
     markHit(fx, killed ? "kill" : headshot ? "head" : "hit");
   }
+}
+
+/** A hostile fires an inaccurate round at either opposing faction. */
+export function fireHostileGun(
+  source: Infected,
+  aim: P3,
+  world: World,
+  infected: Infected[],
+  survivors: Survivor[],
+  fx: CombatFx,
+): void {
+  const gun = source.gun;
+  if (!gun || source.attackCooldown > 0) return;
+  const weapon = WEAPONS[gun.id];
+  if (gun.mag <= 0) {
+    const rounds = Math.min(weapon.magSize, gun.reserve);
+    gun.mag = rounds;
+    gun.reserve -= rounds;
+    source.attackCooldown = weapon.reloadTime;
+    return;
+  }
+
+  gun.mag--;
+  const raider = source.kind === "raider";
+  source.attackCooldown = Math.max(raider ? 0.52 : 0.32, weapon.fireRate) * randRange(1, 1.3);
+  sfx.shoot(gun.id, false);
+  const origin = bodyPoint(source, FLOOD_HEIGHT[source.kind] * 0.6);
+  const dx = aim.x - origin.x;
+  const dz = aim.z - origin.z;
+  const yaw = Math.atan2(-dx, -dz);
+  const pitch = Math.atan2(aim.y - origin.y, Math.hypot(dx, dz));
+  const spread = weapon.spread + (raider ? 0.035 : 0.09);
+  const pellets = Math.min(weapon.pellets, 5);
+  const born: Infected[] = [];
+  for (let pellet = 0; pellet < pellets; pellet++) {
+    const end = shotEnd(origin, yaw + randRange(-spread, spread), pitch + randRange(-spread * 0.6, spread * 0.6), weapon.range);
+    let t = world.raycast(origin, end);
+    const enemy = firstInfectedHit(origin, end, infected, t,
+      (inf) => !isDown(inf) && (inf.kind === "raider") !== raider);
+    if (enemy) t = enemy.hit.t;
+    let survivor: Survivor | null = null;
+    for (const s of survivors) {
+      if (s.state === "dead") continue;
+      const hit = raySphereT(origin, end, bodyPoint(s, s.state === "incap" ? 16 : CHEST_HEIGHT), s.radius * 1.1);
+      if (hit === null || hit >= t) continue;
+      t = hit;
+      survivor = s;
+    }
+    const plasma = gun.id === "arc";
+    fx.traces.push({
+      from: origin,
+      to: { x: origin.x + (end.x - origin.x) * t, y: origin.y + (end.y - origin.y) * t, z: origin.z + (end.z - origin.z) * t },
+      life: plasma ? 0.11 : 0.05,
+      plasma,
+    });
+    if (survivor) {
+      damageSurvivor(survivor, Math.min(14, weapon.damage * 0.42), fx, "hostile-gun");
+    } else if (enemy) {
+      const damage = weapon.damage * (raider ? 0.7 : 0.85);
+      const head = enemy.hit.zone === "head";
+      born.push(...damageInfected(enemy.inf, damage * (head ? weapon.headshotMult : 1), fx, survivors, !head));
+      hitReact(enemy.inf, damage, source.pos, survivors);
+    }
+  }
+  infected.push(...born);
+}
+
+function isShootable(inf: Infected): boolean {
+  return !isDown(inf) || (inf.corpse?.hp ?? 0) > 0;
+}
+
+function damageCorpse(inf: Infected, amount: number): void {
+  if (!inf.corpse) return;
+  inf.corpse.hp -= amount;
+  if (inf.corpse.hp <= 0) inf.corpse = undefined;
 }
 
 function isDown(inf: Infected): boolean {
@@ -332,6 +437,7 @@ const POISE: Record<InfectedKind, number> = {
   whip: 80,
   ranged: 90,
   pure: 420,
+  raider: 40,
 };
 
 /**
@@ -512,7 +618,22 @@ export function melee(
       return;
     }
   }
+  if (crowd.length === 0) finishCorpses(survivor, dir, infected, world, fx);
   shove(survivor, dir, crowd, world, infected, survivors, fx);
+}
+
+function finishCorpses(s: Survivor, dir: Vec2, infected: Infected[], world: World, fx: CombatFx): void {
+  for (const inf of infected) {
+    if (!inf.corpse) continue;
+    const center = corpseCenter(inf);
+    const delta = { x: center.x - s.pos.x, y: center.z - s.pos.y };
+    const d = Math.hypot(delta.x, delta.y);
+    if (d > SHOVE_REACH || Math.abs(center.y - s.elev) > MELEE_HEIGHT) continue;
+    if (d > 20 && delta.x * dir.x + delta.y * dir.y < d * 0.2) continue;
+    if (!world.los(bodyPoint(s, 30), center)) continue;
+    damageCorpse(inf, Infinity);
+    if (s.isPlayer) markHit(fx, "hit");
+  }
 }
 
 /** L4D shove: light damage, but staggers and pushes back everything in the arc. */
@@ -586,6 +707,7 @@ export function swordSwing(
     hit = true;
     if (isDown(inf)) killed = true;
   }
+  if (!hit) finishCorpses(s, dir, infected, world, fx);
   if (hit && s.isPlayer) markHit(fx, killed ? "kill" : "hit");
 }
 
@@ -680,6 +802,7 @@ export function damageInfected(
   amount: number,
   fx: CombatFx,
   survivors: Survivor[],
+  bodyShot = false,
 ): Infected[] {
   if (inf.state === "dead" || inf.state === "exploded") return [];
   // Infection forms are one-hit pods, whatever hits them
@@ -703,6 +826,10 @@ export function damageInfected(
     if (inf.state === "pinning") releasePin(inf, survivors);
     if (inf.state === "tongue") releaseTongue(inf, survivors);
     inf.state = "dead";
+    const canRise = inf.kind === "combat" && bodyShot && !inf.reanimated;
+    if (canRise || inf.kind === "raider") {
+      inf.corpse = { hp: 30, life: 26, rise: canRise ? randRange(6, 10) : null };
+    }
   }
   return [];
 }
@@ -763,18 +890,15 @@ export function addInfection(s: Survivor, amount: number, fx: CombatFx): void {
   });
 }
 
-/** If infection completes or host dies infected, birth a combat form. */
+/** If a live host reaches full infection, birth a combat form. */
 export function tryFloodConvert(
   s: Survivor,
   fx: CombatFx,
-  force = false,
 ): Infected | null {
-  if (s.state === "dead" && !force && s.infection < 25) return null;
-  if (!force && s.infection < 100) return null;
-  if (s.state !== "dead") {
-    killSurvivor(s, fx);
-  }
-  s.infection = 0; // consumed — prevents double convert
+  if (s.state === "dead" || s.infection < 100) return null;
+  killSurvivor(s, fx);
+  s.corpseRecorded = true;
+  s.infection = 0;
   fx.floats.push({
     pos: v(s.pos.x, s.pos.y - 32),
     text: "COMBAT FORM",
@@ -788,7 +912,8 @@ export function tryFloodConvert(
     color: "#4a6a28",
     radius: 36,
   });
-  const born = createInfected("combat", { ...s.pos }, s.elev);
+  const born = createInfected("combat", s.pos, s.elev);
+  born.rising = 0.8;
   born.alerted = true;
   born.hp = Math.floor(born.maxHp * 1.15);
   return born;
@@ -1045,10 +1170,17 @@ export function applyExplosion(
   };
   const born: Infected[] = [];
   for (const inf of infected) {
-    if (inf.state === "dead") continue;
+    if (inf.corpse) {
+      const mid = corpseCenter(inf);
+      const distance = Math.hypot(mid.x - center.x, mid.y - center.y, mid.z - center.z);
+      if (distance < radius && world.los(center, mid)) damageCorpse(inf, Infinity);
+      continue;
+    }
+    if (isDown(inf)) continue;
     const share = reach(inf, FLOOD_HEIGHT[inf.kind] * 0.5, radius + inf.radius, true);
     if (share > 0) {
       born.push(...damageInfected(inf, damage * share, fx, survivors));
+      if (inf.corpse && world.los(center, corpseCenter(inf))) damageCorpse(inf, Infinity);
       hitReact(inf, damage * share, pos, survivors, !fire && share > 0.25, 1.5);
     }
   }

@@ -377,6 +377,16 @@ export function createOutskirtsLevel(): Level {
   ];
 
   const at = (x: number, y: number, elev = 0): NavPoint => ({ x, y, elev });
+  const highSpawns: NavPoint[] = [
+    at(1090, 730, TERRACE),
+    at(1210, 710, TERRACE),
+    at(2510, 850, DECK_TOP),
+    at(2660, 855, DECK_TOP),
+    at(2900, 855, DECK_TOP),
+    at(3690, 680, HOTEL_FLOOR),
+    at(3950, 760, HOTEL_FLOOR),
+    at(5490, 900, DECK_TOP),
+  ];
   const infectedSpawns: NavPoint[] = [
     // Courtyard 2 / gate
     at(1600, 900),
@@ -405,10 +415,16 @@ export function createOutskirtsLevel(): Level {
     at(5600, 940),
     at(5800, 880),
     at(2500, 700),
-    at(3690, 680, HOTEL_FLOOR),
-    // Upper levels: hotel mezzanine, highway deck
-    at(3900, 680, HOTEL_FLOOR),
-    at(2900, 855, DECK_TOP),
+    // Plaza and adjoining street
+    at(770, 835),
+    at(880, 1110),
+    at(1140, 850),
+    at(1210, 1090),
+    at(1480, 880),
+    at(3700, 950),
+    at(5260, 1820),
+    at(5250, 2050),
+    at(6000, 965),
   ];
 
   const pickups: Pickup[] = [
@@ -488,6 +504,7 @@ export function createOutskirtsLevel(): Level {
     world: new World(width, height, walls, ramps, door, navPoints),
     spawnPoints,
     infectedSpawns,
+    highSpawns,
     startSaferoom,
     endSaferoom,
     door,

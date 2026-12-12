@@ -11,6 +11,7 @@ export type WeaponId =
   | "rifle"
   | "br"
   | "sniper"
+  | "arc"
   | "sword"
   | "melee";
 
@@ -36,7 +37,8 @@ export type InfectedKind =
   | "stalker" // fast pure-ish leaper
   | "whip" // tendril grab form
   | "ranged" // pure form — spine volley
-  | "pure"; // pure form — heavy melee
+  | "pure" // pure form — heavy melee
+  | "raider"; // Helix squad soldier
 
 export type SurvivorState = "alive" | "incap" | "dead";
 
@@ -197,6 +199,8 @@ export interface Survivor {
   /** Current weapon bloom (radians). */
   bloom: number;
   state: SurvivorState;
+  /** A death has already left a body or turned directly into Flood. */
+  corpseRecorded?: boolean;
   incapHp: number;
   maxIncapHp: number;
   bleedTimer: number;
@@ -298,6 +302,18 @@ export interface Infected {
   armLost: boolean;
   /** Damage taken on the severable arm so far. */
   armDamage: number;
+  gun?: GunAmmo & { id: WeaponId };
+  corpse?: {
+    hp: number;
+    life: number;
+    rise: number | null;
+    survivorColor?: string;
+  };
+  /** Each body can be raised once. */
+  reanimated?: boolean;
+  leap?: { goal: NavPoint; time: number };
+  /** Time remaining in the get-up animation, before it can attack. */
+  rising?: number;
 }
 
 export interface Pickup {
@@ -345,6 +361,7 @@ export interface BulletTrace {
   from: { x: number; y: number; z: number };
   to: { x: number; y: number; z: number };
   life: number;
+  plasma?: boolean;
 }
 
 export interface FloatingText {
@@ -363,6 +380,7 @@ export interface Level {
   world: World;
   spawnPoints: Vec2[];
   infectedSpawns: NavPoint[];
+  highSpawns: NavPoint[];
   startSaferoom: Rect;
   endSaferoom: Rect;
   door: LevelWall;
@@ -382,6 +400,8 @@ export interface DirectorState {
   phase: "calm" | "build" | "peak" | "relax";
   commonsAlive: number;
   specialCooldown: number;
+  squadCooldown: number;
+  waveCooldown: number;
   tankSpawned: boolean;
   finaleActive: boolean;
 }

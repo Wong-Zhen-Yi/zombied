@@ -110,6 +110,7 @@ const INFECTED_STATS: Record<InfectedKind, InfectedStats> = {
   whip: { hp: 210, speed: 100, radius: 14 },
   ranged: { hp: 240, speed: 95, radius: 15 },
   pure: { hp: 3400, speed: 120, radius: 30 },
+  raider: { hp: 105, speed: 112, radius: 14 },
 };
 
 export function createInfected(kind: InfectedKind, pos: Vec2, elev = 0): Infected {
@@ -161,6 +162,7 @@ export const INFECTED_COLORS: Record<InfectedKind, string> = {
   whip: "#6a4a58",
   ranged: "#3a5030",
   pure: "#2a3a20",
+  raider: "#572c82",
 };
 
 export const FLOOD_FORM_LABEL: Record<InfectedKind, string> = {
@@ -171,4 +173,5 @@ export const FLOOD_FORM_LABEL: Record<InfectedKind, string> = {
   whip: "WHIP",
   ranged: "RANGED",
   pure: "PURE FORM",
+  raider: "HELIX RAIDER",
 };

@@ -16,7 +16,6 @@ import {
   swordSwing,
   tickBurst,
   tryFire,
-  tryFloodConvert,
   updateFx,
   updateLunge,
   updateRevive,
@@ -42,6 +41,7 @@ import {
 } from "./loadout";
 import { createDirector, updateDirector } from "./director";
 import { createInfected, createSurvivors, resetIds } from "./entities";
+import { armHostile, updateBodies } from "./hostiles";
 import { Input } from "./input";
 import { createOutskirtsLevel, pointInRect, separateSurvivors } from "./map";
 import { clamp, dist, v, type Vec2 } from "./math";
@@ -105,7 +105,6 @@ export class Game {
   /** Survivor voice lines + HUD subtitle. */
   callouts = new Callouts();
   private floodVoices = new FloodVoices();
-  private floodConverted = new Set<string>();
   private crouchToggled = false;
   private sprintLatch = false;
   private sprinting = false;
@@ -130,12 +129,13 @@ export class Game {
 
   start(): void {
     resetIds();
-    this.floodConverted.clear();
     this.level = createOutskirtsLevel();
     this.survivors = createSurvivors(this.level.spawnPoints);
     // Opening Flood mix — several forms visible early
     this.infected = [
-      ...this.level.infectedSpawns.slice(0, 4).map((p) => createInfected("combat", p, p.elev)),
+      armHostile(createInfected("combat", v(770, 835))),
+      createInfected("combat", v(880, 1110)),
+      ...this.level.infectedSpawns.slice(0, 3).map((p) => createInfected("combat", p, p.elev)),
       ...this.level.infectedSpawns.slice(4, 7).map((p) => createInfected("infection", p, p.elev)),
       createInfected("stalker", this.level.infectedSpawns[7]!, this.level.infectedSpawns[7]!.elev),
       createInfected("carrier", this.level.infectedSpawns[8]!, this.level.infectedSpawns[8]!.elev),
@@ -297,15 +297,6 @@ export class Game {
     );
     this.infected.push(...floodBorn);
 
-    // Death while infected → combat form (once per survivor)
-    for (const s of this.survivors) {
-      if (s.state !== "dead" || s.infection < 25) continue;
-      if (this.floodConverted.has(s.id)) continue;
-      this.floodConverted.add(s.id);
-      const born = tryFloodConvert(s, this.fx, true);
-      if (born) this.infected.push(born);
-    }
-
     const spawned = updateDirector(
       this.director,
       dt,
@@ -345,10 +336,11 @@ export class Game {
       }
     }
 
-    this.infected = this.infected.filter(
-      (i) => i.state !== "exploded" && i.state !== "dead",
-    );
+    this.infected.push(...updateBodies(this.infected, this.survivors, this.level.pickups, world, dt));
     this.floodVoices.update(dt, this.infected, player);
+    this.infected = this.infected.filter(
+      (i) => i.state !== "exploded" && (i.state !== "dead" || i.corpse),
+    );
     this.callouts.update(dt, this.survivors, this.infected, this.level.pickups, world, this.fx);
 
     updateFx(this.fx, dt);

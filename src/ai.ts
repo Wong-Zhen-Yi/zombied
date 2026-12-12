@@ -13,6 +13,7 @@ import { separateSurvivors } from "./map";
 import {
   addInfection,
   CHEST_HEIGHT,
+  corpseCenter,
   MELEE_HEIGHT,
   damageSurvivor,
   explodeBoomer,
@@ -26,10 +27,11 @@ import {
   tryFloodConvert,
   type CombatFx,
 } from "./combat";
+import { engageOpponent, nearestOpponent, scavengeGun, seekBody } from "./hostiles";
 import { BOT_LOB_ELEV, lobSpeed, THROW_LOFT, throwGrenade } from "./grenades";
 import { carries, otherGun, refillAmmo, swapTo, takeGun } from "./loadout";
 import { FLOOD_HEIGHT, torsoCenterY } from "./hitzones";
-import type { Infected, Level, Pickup, Projectile, Survivor } from "./types";
+import type { Infected, Level, NavPoint, Pickup, Projectile, Survivor } from "./types";
 import { BOT_WEAPON_RANK, WEAPONS } from "./weapons";
 import {
   bodyPoint,
@@ -44,7 +46,7 @@ import {
 
 /** Flood leapers hop onto ledges and pounce up or down short drops. */
 function climbOf(inf: Infected): number {
-  return inf.kind === "stalker" || inf.kind === "infection" ? LEAP_CLIMB : STEP;
+  return inf.kind === "stalker" || inf.kind === "infection" || inf.kind === "combat" ? LEAP_CLIMB : STEP;
 }
 
 /** Where a Flood form looks from, and a survivor's chest. */
@@ -134,7 +136,7 @@ function clearAimPoint(player: Survivor, bot: Survivor, slot: number): Vec2 {
 export function updateInfectedAi(
   infected: Infected[],
   survivors: Survivor[],
-  _level: Level,
+  level: Level,
   world: World,
   dt: number,
   fx: CombatFx,
@@ -145,9 +147,9 @@ export function updateInfectedAi(
   // Hive mind — one alerted Flood wakes neighbors
   for (const inf of infected) {
     if (inf.state === "dead" || inf.state === "exploded") continue;
-    if (!inf.alerted) continue;
+    if (!inf.alerted || inf.kind === "raider") continue;
     for (const other of infected) {
-      if (other.id === inf.id || other.alerted) continue;
+      if (other.id === inf.id || other.alerted || other.kind === "raider") continue;
       if (other.state === "dead" || other.state === "exploded") continue;
       if (dist(inf.pos, other.pos) < 420) other.alerted = true;
     }
@@ -158,6 +160,21 @@ export function updateInfectedAi(
     inf.attackCooldown = Math.max(0, inf.attackCooldown - dt);
     inf.specialTimer = Math.max(0, inf.specialTimer - dt);
     inf.stagger = Math.max(0, inf.stagger - dt);
+    if (inf.rising) {
+      inf.rising = Math.max(0, inf.rising - dt);
+      settleForm(inf, world, dt);
+      continue;
+    }
+
+    if (inf.leap) {
+      const remaining = inf.leap.time;
+      const part = Math.min(1, dt / Math.max(dt, remaining));
+      const goal = inf.leap.goal;
+      world.moveBody(inf, (goal.x - inf.pos.x) * part, (goal.y - inf.pos.y) * part, dt, FLOOD_HEIGHT[inf.kind]);
+      inf.leap.time -= dt;
+      if (inf.leap.time <= 0 || onGround(inf) || inf.stagger > 0) inf.leap = undefined;
+      continue;
+    }
 
     // Infection form latched onto a host — flood biomass into them
     if (inf.state === "pinning" && inf.targetId) {
@@ -262,6 +279,8 @@ export function updateInfectedAi(
     inf.knock.x = 0;
     inf.knock.y = 0;
 
+    if (inf.kind === "infection" && seekBody(inf, infected, world, dt)) continue;
+
     // Acquire target — spore-marked hosts are highest priority
     let target: Survivor | null = null;
     let best = Infinity;
@@ -271,7 +290,7 @@ export function updateInfectedAi(
       const visible = d < 900 && world.los(eye, bodyPoint(s, CHEST_HEIGHT));
       const spore = s.bileTimer > 0 ? 0.45 : 1;
       const infecting = s.infection > 40 ? 0.7 : 1;
-      const score = d * spore * infecting;
+      const score = inf.kind === "raider" ? d : d * spore * infecting;
       const hear =
         inf.alerted ||
         s.bileTimer > 0 ||
@@ -282,6 +301,36 @@ export function updateInfectedAi(
       if (score < best) {
         best = score;
         target = s;
+      }
+    }
+
+    const opponent = nearestOpponent(inf, infected, world, Math.min(600, best * (inf.kind === "raider" ? 1.25 : 0.9)));
+    if (opponent || inf.kind === "raider") {
+      const enemy = opponent ?? target;
+      if (enemy) {
+        inf.alerted = true;
+        if (opponent && inf.kind === "carrier" && dist(inf.pos, opponent.pos) < 70 &&
+            Math.abs(inf.elev - opponent.elev) < MELEE_HEIGHT) {
+          born.push(...explodeBoomer(inf, survivors, fx));
+        } else {
+          engageOpponent(inf, enemy, infected, survivors, world, dt, fx, climbOf(inf));
+        }
+      } else {
+        wander(inf, world, dt);
+      }
+      continue;
+    }
+    if (inf.kind === "combat") {
+      if ((!target || best > 105) && scavengeGun(inf, level.pickups, world, dt)) continue;
+      if (target && inf.gun && inf.gun.mag + inf.gun.reserve > 0) {
+        const aim = bodyPoint(target, target.state === "incap" ? 16 : CHEST_HEIGHT);
+        const muzzle = bodyPoint(inf, FLOOD_HEIGHT.combat * 0.6);
+        const d = Math.hypot(dist(inf.pos, target.pos), aim.y - muzzle.y);
+        if (d > 58 && d < Math.min(430, WEAPONS[inf.gun.id].range * 0.8) && world.los(muzzle, aim)) {
+          inf.alerted = true;
+          engageOpponent(inf, target, infected, survivors, world, dt, fx);
+          continue;
+        }
       }
     }
 
@@ -385,13 +434,14 @@ export function updateInfectedAi(
     // stairs, a drop or (leapers) a ledge.
     const climb = climbOf(inf);
     const goal = world.navStep(inf, inf.nav, target.pos.x, target.pos.y, target.ground, climb, dt);
+    if (climb === LEAP_CLIMB && startTraversalLeap(inf, goal, world)) continue;
     const desired = norm(sub(goal, inf.pos));
     let sepX = 0;
     let sepY = 0;
     // Infection forms / combat forms barely separate — swarm pile-on
     const sepScale = inf.kind === "infection" || inf.kind === "combat" ? 0.15 : 0.55;
     for (const other of infected) {
-      if (other.id === inf.id || other.state === "dead") continue;
+      if (other.id === inf.id || other.state === "dead" || other.state === "exploded") continue;
       if (Math.abs(other.elev - inf.elev) > 40) continue;
       const dd = dist(inf.pos, other.pos);
       if (dd > 0 && dd < inf.radius + other.radius + 4) {
@@ -458,6 +508,18 @@ export function updateInfectedAi(
   return born;
 }
 
+/** Shortcuts over broken spans and onto reachable ledges. */
+function startTraversalLeap(inf: Infected, goal: NavPoint, world: World): boolean {
+  if (!onGround(inf) || (inf.elev < STEP && goal.elev < inf.elev + STEP)) return false;
+  const arc = world.floodLeap(inf, goal, FLOOD_HEIGHT[inf.kind]);
+  if (!arc || world.walkTest(inf.pos.x, inf.pos.y, inf.elev, goal.x, goal.y, goal.elev, STEP) >= 0) return false;
+  inf.leap = { goal, time: arc.time };
+  inf.velY = arc.vy;
+  inf.state = "chase";
+  inf.facing = angleTo(inf.pos, goal);
+  return true;
+}
+
 function fireFloodSpines(
   inf: Infected,
   target: Survivor,
@@ -479,6 +541,7 @@ function countNearbyFlood(
 ): number {
   let n = 0;
   for (const o of infected) {
+    if (o.kind === "raider") continue;
     if (o.id === self.id || o.state === "dead" || o.state === "exploded") continue;
     if (dist(self.pos, o.pos) < radius) n++;
   }
@@ -784,7 +847,16 @@ export function updateSurvivorBots(
       }
       botGrenade(bot, shootTarget, d, livingInf, survivors, projectiles);
     } else if (player) {
-      bot.facing = angleTo(bot.pos, player.pos);
+      const body = !needHelp && !regroup && !held.sword && infected.find((i) => {
+        if (i.corpse?.rise == null || i.corpse.rise > 3 || dist(bot.pos, i.pos) > 150) return false;
+        return world.los(bodyPoint(bot, 44), corpseCenter(i));
+      });
+      if (body) {
+        bot.facing = angleTo(bot.pos, body.pos);
+        tryFire(bot, { mode: "point", aim: corpseCenter(body) }, world, infected, survivors, fx, false);
+      } else {
+        bot.facing = angleTo(bot.pos, player.pos);
+      }
     }
 
     if (bot.hp + bot.tempHp < 40 && bot.pills > 0 && chance(0.4 * dt)) {

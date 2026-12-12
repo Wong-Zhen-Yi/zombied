@@ -1,5 +1,6 @@
 import { chance, randInt, randRange, v } from "./math";
 import { createInfected } from "./entities";
+import { armHostile } from "./hostiles";
 import { pointInRect } from "./map";
 import type { DirectorState, Infected, Level, NavPoint, Survivor } from "./types";
 import { bodyPoint } from "./world";
@@ -13,6 +14,8 @@ export function createDirector(): DirectorState {
     phase: "calm",
     commonsAlive: 0,
     specialCooldown: 8,
+    squadCooldown: 16,
+    waveCooldown: 0,
     tankSpawned: false,
     finaleActive: false,
   };
@@ -39,13 +42,19 @@ export function updateDirector(
   }
 
   const combatAlive = infected.filter(
-    (i) => i.kind === "combat" && i.state !== "dead",
+    (i) => (i.kind === "combat" && i.state !== "dead") || i.corpse?.rise != null,
   ).length;
+  const raiders = infected.filter((i) => i.kind === "raider" && i.state !== "dead").length;
+  const armed = infected.filter((i) => i.kind === "combat" && i.state !== "dead" && i.gun).length;
   const podsAlive = infected.filter(
     (i) => i.kind === "infection" && i.state !== "dead" && i.state !== "exploded",
   ).length;
   d.commonsAlive = combatAlive + podsAlive;
   d.specialCooldown = Math.max(0, d.specialCooldown - dt);
+  d.squadCooldown -= dt;
+  d.waveCooldown -= dt;
+  const waveReady = d.waveCooldown <= 0;
+  if (waveReady) d.waveCooldown = d.finaleActive ? 1.25 : 1.8;
 
   const incapCount = living.filter((s) => s.state === "incap").length;
   const pinned = living.filter((s) => s.pinnedBy || s.smokedBy).length;
@@ -54,7 +63,7 @@ export function updateDirector(
     incapCount * 0.2 +
     pinned * 0.25 +
     infectedHosts * 0.15 +
-    Math.min(1, d.commonsAlive / 24) * 0.3;
+    Math.min(1, (d.commonsAlive + raiders * 2) / 24) * 0.3;
 
   switch (d.phase) {
     case "calm":
@@ -96,35 +105,56 @@ export function updateDirector(
   if (d.finaleActive) {
     d.intensity = Math.max(0.75, d.intensity);
     if (!d.tankSpawned) {
-      d.tankSpawned = true;
-      const spawn = pickSpawnAwayFromSurvivors(level, living, 280);
-      if (spawn) spawned.push(createInfected("pure", spawn, spawn.elev));
+      const spawn = pickSpawnAwayFromSurvivors(level, living, 230);
+      if (spawn) {
+        d.tankSpawned = true;
+        const pure = createInfected("pure", spawn, spawn.elev);
+        pure.alerted = true;
+        spawned.push(pure);
+      }
     }
   }
 
-  // Combat-form swarm cap
-  const maxCombat = d.finaleActive ? 32 : Math.floor(8 + d.intensity * 22);
+  if (waveReady && d.squadCooldown <= 0 && raiders === 0 && !d.finaleActive &&
+      d.phase === "build" && incapCount === 0 && pinned === 0 && pressure < 0.3) {
+    const spawn = pickSpawnAwayFromSurvivors(level, living, 260, false, 700);
+    if (spawn) {
+      for (const offset of [0, -42, 42]) {
+        const pos = v(spawn.x, spawn.y + offset);
+        const elev = level.world.support(pos.x, pos.y, 14, spawn.elev + 18);
+        if (Math.abs(elev - spawn.elev) > 18 || level.world.resolve(pos.x, pos.y, 14, elev, 58).pushed) continue;
+        spawned.push(armHostile(createInfected("raider", pos, elev)));
+      }
+      if (spawned.some((i) => i.kind === "raider")) d.squadCooldown = randRange(42, 64);
+    }
+  }
+
+  // Reserve room for bodies that can get up and scale back during crossfire.
+  const squadPressure = (raiders + spawned.filter((i) => i.kind === "raider").length) * 2;
+  const maxCombat = (d.finaleActive ? 23 : Math.floor(6 + d.intensity * 15)) - squadPressure - incapCount * 2;
   if (
-    combatAlive < maxCombat &&
+    waveReady && combatAlive < maxCombat &&
     (d.phase === "build" || d.phase === "peak" || d.finaleActive)
   ) {
-    const burst = d.phase === "peak" || d.finaleActive ? randInt(3, 6) : randInt(1, 2);
+    const burst = d.phase === "peak" || d.finaleActive ? randInt(2, 4) : randInt(1, 2);
     for (let i = 0; i < burst; i++) {
       if (combatAlive + spawned.filter((x) => x.kind === "combat").length >= maxCombat)
         break;
-      const spawn = pickSpawnAwayFromSurvivors(level, living, 200);
+      const spawn = pickSpawnAwayFromSurvivors(level, living, 200, true);
       if (spawn) {
         const c = createInfected("combat", spawn, spawn.elev);
-        c.alerted = d.phase !== "calm";
+        c.alerted = true;
+        const maxArmed = d.finaleActive ? 4 : raiders > 0 ? 2 : 3;
+        if (armed + spawned.filter((i) => i.kind === "combat" && i.gun).length < maxArmed && chance(0.26)) armHostile(c);
         spawned.push(c);
       }
     }
   }
 
   // Infection-form pod showers
-  const maxPods = d.finaleActive ? 16 : Math.floor(3 + d.intensity * 10);
+  const maxPods = d.finaleActive ? 11 : Math.max(2, Math.floor(3 + d.intensity * 7) - squadPressure);
   if (
-    podsAlive < maxPods &&
+    waveReady && podsAlive < maxPods &&
     (d.phase === "build" || d.phase === "peak" || d.finaleActive) &&
     chance(d.phase === "peak" ? 0.55 : 0.25)
   ) {
@@ -132,7 +162,7 @@ export function updateDirector(
     for (let i = 0; i < n; i++) {
       if (podsAlive + spawned.filter((x) => x.kind === "infection").length >= maxPods)
         break;
-      const spawn = pickSpawnAwayFromSurvivors(level, living, 180);
+      const spawn = pickSpawnAwayFromSurvivors(level, living, 180, true);
       if (spawn) {
         const pod = createInfected("infection", spawn, spawn.elev);
         pod.alerted = true;
@@ -156,7 +186,7 @@ export function updateDirector(
   }
 
   // Specials: carrier / whip (and stalker packs already covered by pods)
-  if (d.specialCooldown <= 0 && d.intensity > 0.3) {
+  if (waveReady && d.specialCooldown <= 0 && d.intensity > 0.3 && (d.finaleActive || squadPressure === 0 && incapCount === 0)) {
     const roll = Math.random();
     const kind =
       roll < 0.28
@@ -193,17 +223,27 @@ function pickSpawnAwayFromSurvivors(
   level: Level,
   survivors: Survivor[],
   minDist: number,
+  high = false,
+  maxDist = 950,
 ): NavPoint | null {
   const world = level.world;
+  const nearby = (points: NavPoint[]) => points.filter((p) => survivors.some((s) =>
+    Math.hypot(s.pos.x - p.x, s.pos.y - p.y, s.elev - p.elev) <= maxDist,
+  ));
+  const ground = nearby(level.infectedSpawns);
+  const elevated = high ? nearby(level.highSpawns) : [];
   for (let attempt = 0; attempt < 24; attempt++) {
-    const base = level.infectedSpawns[randInt(0, level.infectedSpawns.length - 1)]!;
-    const pos = v(base.x + randRange(-40, 40), base.y + randRange(-40, 40));
+    const pool = elevated.length && (!ground.length || chance(0.35)) ? elevated : ground;
+    if (!pool.length) return null;
+    const base = pool[randInt(0, pool.length - 1)]!;
+    const jitter = base.elev > 0 ? 20 : 40;
+    const pos = v(base.x + randRange(-jitter, jitter), base.y + randRange(-jitter, jitter));
     if (pointInRect(pos.x, pos.y, level.startSaferoom)) continue;
     if (level.doorOpen && pointInRect(pos.x, pos.y, level.endSaferoom)) continue;
     // Stand on whatever is there at the spawn's own height (deck, floor, street)
     const elev = world.support(pos.x, pos.y, 12, base.elev + 18);
     if (Math.abs(elev - base.elev) > 18) continue; // jittered off a ledge
-    if (world.resolve(pos.x, pos.y, 14, elev, 50).pushed) continue;
+    if (world.resolve(pos.x, pos.y, 14, elev, 62).pushed) continue;
     const tooClose = survivors.some((s) => {
       const dx = s.pos.x - pos.x;
       const dy = s.pos.y - pos.y;

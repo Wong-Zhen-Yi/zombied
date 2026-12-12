@@ -102,6 +102,16 @@ export function makeViewmodel(weapon: WeaponId, hands = true): THREE.Group {
   }
 
   switch (weapon) {
+    case "arc": {
+      const shell = gunMat(0x523970);
+      const coil = new THREE.MeshStandardMaterial({ color: 0x96eeff, emissive: 0x39cdff, emissiveIntensity: 2 });
+      g.add(box(6, 6, 22, shell, 0, 0, 2));
+      g.add(box(4, 8, 4, dark, 0, -5, -3));
+      g.add(cyl(1.8, 3.3, 16, shell, 0, 0.5, 13, Math.PI / 2, 0, 0));
+      g.add(box(2.2, 1.8, 17, coil, 0, 3.3, 7));
+      g.add(cyl(1.4, 1.4, 5, coil, 0, 0.5, 22, Math.PI / 2, 0, 0));
+      break;
+    }
     case "pistol": {
       g.add(box(4.5, 5.5, 10, body, 0, 0, 0));
       g.add(box(3.2, 8, 3.5, dark, 0, -5.5, -2));
@@ -385,6 +395,21 @@ function floodMat(color: number, rough = 0.78, metal = 0.05): THREE.MeshStandard
     bumpMap: map,
     bumpScale: 2.5,
   });
+}
+
+/** Helix infantry in angular armour with a luminous visor. */
+export function makeRaiderBody(radius: number, height: number): THREE.Group {
+  const group = makeCharacterBody(radius, height, "#663c8d");
+  const plate = floodMat(0x432c64, 0.45, 0.6);
+  const visor = new THREE.MeshStandardMaterial({ color: 0xffd29a, emissive: 0xff922e, emissiveIntensity: 1.6 });
+  for (const side of [-1, 1]) {
+    const pauldron = box(8, 9, 12, plate, side * 13, height * 0.69, 1);
+    pauldron.rotation.z = side * 0.32;
+    group.add(pauldron);
+  }
+  group.add(box(14, 10, 13, plate, 0, height * 0.86, 1));
+  group.add(box(10, 2.4, 2, visor, 0, height * 0.87, 8));
+  return group;
 }
 
 /** Halo Flood forms from simple boxes/cylinders. */
