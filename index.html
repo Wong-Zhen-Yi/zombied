@@ -22,11 +22,17 @@
           <ul class="controls">
             <li><kbd>WASD</kbd> Move · <kbd>Shift</kbd> Sprint · <kbd>Space</kbd> Jump</li>
             <li><kbd>Mouse</kbd> Look · <kbd>LMB</kbd> Shoot · <kbd>R</kbd> Reload · <kbd>F</kbd> Melee</li>
-            <li><kbd>E</kbd> Use / Revive · <kbd>1–4</kbd> Weapons</li>
+            <li><kbd>E</kbd> Use / Revive · <kbd>1–4</kbd> Pistol / SMG / Shotgun / Rifle</li>
             <li><kbd>Q</kbd> Medkit · <kbd>G</kbd> Pills · <kbd>T</kbd> Call help</li>
             <li><kbd>C</kbd> Pipe · <kbd>V</kbd> Molotov</li>
-            <li><kbd>Esc</kbd> Release mouse</li>
+            <li><kbd>Wheel</kbd> Next / prev weapon · <kbd>Esc</kbd> Release mouse</li>
+            <li class="pad"><b>Controller:</b> LS move · RS look · RT fire · LT/B shove · X reload · Y use · A jump · LB/RB weapon · D-pad items · L3 sprint · Start to begin</li>
           </ul>
+          <div class="settings">
+            <label>Mouse sensitivity <input id="sens" type="range" min="1" max="100" step="1" /> <output id="sens-val"></output></label>
+            <label>Stick look speed <input id="stick-sens" type="range" min="1" max="6" step="0.1" /> <output id="stick-sens-val"></output></label>
+            <label><input id="invert-y" type="checkbox" /> Invert Y</label>
+          </div>
           <button id="start-btn" type="button">Drop into Outskirts (click to lock mouse)</button>
         </div>
         <div id="end-screen" class="panel hidden">

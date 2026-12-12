@@ -40,7 +40,6 @@ import type {
 } from "./types";
 import { WEAPON_ORDER, WEAPONS } from "./weapons";
 
-const LOOK_SENS = 0.0022;
 const MOVE_SPEED = 195;
 const SPRINT_MULT = 1.65;
 const JUMP_SPEED = 290;
@@ -95,6 +94,7 @@ export class Game {
   }
 
   update(dt: number): void {
+    this.input.poll(dt);
     if (this.phase !== "playing") {
       this.input.endFrame();
       return;
@@ -104,7 +104,9 @@ export class Game {
     const player = this.survivors.find((s) => s.isPlayer)!;
 
     for (const s of this.survivors) {
-      s.fireCooldown = Math.max(0, s.fireCooldown - dt);
+      // Allowed to dip slightly below 0 so fire timing carries between frames
+      s.fireCooldown = Math.max(-0.05, s.fireCooldown - dt);
+      s.recoil = Math.max(0, s.recoil - s.recoil * Math.min(1, dt * 7) - dt * 0.02);
       s.shoveCooldown = Math.max(0, s.shoveCooldown - dt);
       s.callHelpTimer = Math.max(0, s.callHelpTimer - dt);
       if (s.bileTimer > 0) s.bileTimer = Math.max(0, s.bileTimer - dt);
@@ -126,7 +128,7 @@ export class Game {
         }
       }
       // Halo bloom settles when not firing
-      if (s.fireCooldown <= 0 && s.bloom > 0) {
+      if (s.fireCooldown <= -0.02 && s.bloom > 0) {
         s.bloom = Math.max(0, s.bloom - dt * 0.22);
       }
       // Shield recharge: delay, then refill
@@ -243,11 +245,10 @@ export class Game {
   ): void {
     if (player.state === "dead") return;
 
-    // Mouse look
-    player.facing -= this.input.mouseDelta.x * LOOK_SENS;
-    player.pitch -= this.input.mouseDelta.y * LOOK_SENS;
-    player.pitch = clamp(player.pitch, -1.4, 1.4);
-    this.view.setLook(player.facing, player.pitch);
+    // Look (mouse + right stick; sensitivity applied in Input)
+    player.facing += this.input.look.yaw;
+    player.pitch = clamp(player.pitch + this.input.look.pitch, -1.4, 1.4);
+    this.view.setLook(player.facing, player.pitch + player.recoil);
 
     if (player.state === "incap") {
       if (this.input.pressed("Space")) player.callHelpTimer = 3;
@@ -264,7 +265,8 @@ export class Game {
         this.input.down("KeyW") ||
         this.input.down("KeyA") ||
         this.input.down("KeyS") ||
-        this.input.down("KeyD")
+        this.input.down("KeyD") ||
+        Math.hypot(this.input.move.x, this.input.move.y) > 0.3
       ) {
         player.healTimer = 0;
         player.healTarget = null;
@@ -298,6 +300,10 @@ export class Game {
     if (this.input.down("KeyS") || this.input.down("ArrowDown")) mz += 1;
     if (this.input.down("KeyA") || this.input.down("ArrowLeft")) mx -= 1;
     if (this.input.down("KeyD") || this.input.down("ArrowRight")) mx += 1;
+    // Left stick (analog: partial tilt walks slower)
+    mx += this.input.move.x;
+    mz -= this.input.move.y;
+    const analog = Math.min(1, Math.hypot(mx, mz));
     const sprinting =
       grounded &&
       mz < 0 &&
@@ -306,8 +312,8 @@ export class Game {
       MOVE_SPEED * (sprinting ? SPRINT_MULT : 1) * (grounded ? 1 : 0.85);
     if (mx || mz) {
       const len = Math.hypot(mx, mz);
-      mx /= len;
-      mz /= len;
+      mx = (mx / len) * analog;
+      mz = (mz / len) * analog;
       const forwardX = -Math.sin(player.facing);
       const forwardZ = -Math.cos(player.facing);
       const rightX = Math.cos(player.facing);
@@ -337,6 +343,12 @@ export class Game {
     if (this.input.pressed("Digit2")) this.swapWeapon(player, WEAPON_ORDER[1]!);
     if (this.input.pressed("Digit3")) this.swapWeapon(player, WEAPON_ORDER[2]!);
     if (this.input.pressed("Digit4")) this.swapWeapon(player, WEAPON_ORDER[3]!);
+    if (this.input.weaponCycle !== 0) {
+      const i = WEAPON_ORDER.indexOf(player.weapon);
+      const n = WEAPON_ORDER.length;
+      const next = (((i < 0 ? 0 : i) + this.input.weaponCycle) % n + n) % n;
+      this.swapWeapon(player, WEAPON_ORDER[next]!);
+    }
     if (this.input.pressed("KeyR")) startReload(player);
     if (this.input.pressed("KeyF")) {
       shove(player, walls, this.infected, this.survivors, this.fx);
@@ -359,8 +371,13 @@ export class Game {
 
     const eyeY = EYE_HEIGHT + player.height;
     const weapon = WEAPONS[player.weapon];
-    if (this.input.mouse.down && this.input.pointerLocked) {
-      if (weapon.automatic || this.input.mouse.justPressed) {
+    const wantsFire = weapon.automatic
+      ? this.input.fireHeld()
+      : this.input.firePressed();
+    // Up to a few shots per frame so fast guns keep their rate at low FPS
+    for (let shot = 0; wantsFire && shot < 4 && player.fireCooldown <= 0; shot++) {
+      const magBefore = player.mag;
+      {
         tryFire(
           player,
           {
@@ -371,7 +388,7 @@ export class Game {
               z: player.pos.y,
             },
             yaw: player.facing,
-            pitch: player.pitch,
+            pitch: player.pitch + player.recoil,
           },
           walls,
           this.infected,
@@ -379,19 +396,26 @@ export class Game {
           this.fx,
           true,
         );
-        // Apply recoil punch to camera
-        this.view.setLook(player.facing, player.pitch);
+        this.view.setLook(player.facing, player.pitch + player.recoil);
       }
+      if (player.mag === magBefore) break; // didn't fire (empty, reloading…)
+      if (!weapon.automatic) break;
     }
   }
 
+  /** Holster the current gun (keeping its ammo) and draw another. */
   swapWeapon(s: Survivor, id: WeaponId): void {
     if (s.weapon === id) return;
+    const next = s.stash[id];
+    if (!next) return; // not carried
+    s.stash[s.weapon] = { mag: s.mag, reserve: s.reserve };
+    delete s.stash[id];
     s.weapon = id;
-    const w = WEAPONS[id];
-    if (s.mag > w.magSize) s.mag = w.magSize;
-    if (s.reserve > w.reserveMax) s.reserve = w.reserveMax;
-    s.reloadTimer = 0;
+    s.mag = next.mag;
+    s.reserve = next.reserve;
+    s.reloadTimer = 0; // cancelled reload loses nothing: rounds stay in reserve
+    s.fireCooldown = Math.max(s.fireCooldown, 0.3); // draw time
+    s.bloom = 0;
   }
 
   handleInteract(player: Survivor): void {
@@ -431,11 +455,11 @@ export class Game {
       if (this.input.pressed("KeyE") && !downed) {
         let took = false;
         if (p.kind === "ammo") {
-          const w = WEAPONS[player.weapon];
-          player.reserve = Math.min(
-            w.reserveMax,
-            player.reserve + Math.floor(w.magSize * 3),
-          );
+          // Ammo piles top up every carried gun to full reserve
+          player.reserve = WEAPONS[player.weapon].reserveMax;
+          for (const [id, a] of Object.entries(player.stash)) {
+            if (a) a.reserve = WEAPONS[id as WeaponId].reserveMax;
+          }
           p.taken = true;
           took = true;
         } else if (p.kind === "medkit") {
@@ -561,7 +585,7 @@ export class Game {
       finaleActive: this.director?.finaleActive ?? false,
       phase: this.phase,
       weaponOrder: WEAPON_ORDER,
-      pointerLocked: this.input.pointerLocked,
+      pointerLocked: this.input.controlling,
       hitMarker: this.fx.hitMarker,
       bloom: player?.bloom ?? 0,
     };

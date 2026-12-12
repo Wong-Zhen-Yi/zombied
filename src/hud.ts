@@ -58,6 +58,44 @@ export function bindHud(game: Game): void {
   const hitMarker = document.getElementById("hit-marker")!;
   const clickLock = document.getElementById("click-lock")!;
 
+  // Look settings (title screen); saved to this browser only
+  const sensInput = document.getElementById("sens") as HTMLInputElement;
+  const sensVal = document.getElementById("sens-val")!;
+  const stickInput = document.getElementById("stick-sens") as HTMLInputElement;
+  const stickVal = document.getElementById("stick-sens-val")!;
+  const invertInput = document.getElementById("invert-y") as HTMLInputElement;
+  const syncSettings = () => {
+    const st = game.input.settings;
+    // Slider 1–100 maps to 0.0002–0.006 rad/px; 25 ≈ default 0.0015
+    sensInput.value = String(Math.round(((st.mouseSens - 0.0002) / 0.0058) * 99 + 1));
+    sensVal.textContent = sensInput.value;
+    stickInput.value = String(st.stickSens.toFixed(1));
+    stickVal.textContent = st.stickSens.toFixed(1);
+    invertInput.checked = st.invertY;
+  };
+  syncSettings();
+  sensInput.addEventListener("input", () => {
+    game.input.settings.mouseSens = 0.0002 + ((Number(sensInput.value) - 1) / 99) * 0.0058;
+    sensVal.textContent = sensInput.value;
+    game.input.saveSettings();
+  });
+  stickInput.addEventListener("input", () => {
+    game.input.settings.stickSens = Number(stickInput.value);
+    stickVal.textContent = Number(stickInput.value).toFixed(1);
+    game.input.saveSettings();
+  });
+  invertInput.addEventListener("change", () => {
+    game.input.settings.invertY = invertInput.checked;
+    game.input.saveSettings();
+  });
+
+  // Controller Start / A on menus presses the visible button
+  game.input.onMenuButton = () => {
+    const phase = game.phase;
+    if (phase === "title") startBtn.click();
+    else if (phase === "won" || phase === "lost") restartBtn.click();
+  };
+
   startBtn.addEventListener("click", () => {
     sfx.unlock();
     sfx.uiClick();
@@ -164,7 +202,7 @@ export function bindHud(game: Game): void {
         </div>
         <div class="counts">
           <span class="mag${magLow && !reloading ? " low" : ""}">${p.mag}</span>
-          <span class="reserve">/ ${p.reserve}</span>
+          <span class="reserve">/ ${w.infiniteReserve ? "∞" : p.reserve}</span>
         </div>
         <div class="weapon-strip">${strip}</div>
         <div class="items">
