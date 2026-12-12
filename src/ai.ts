@@ -27,7 +27,7 @@ import {
   tryFloodConvert,
   type CombatFx,
 } from "./combat";
-import { engageOpponent, nearestOpponent, scavengeGun, seekBody } from "./hostiles";
+import { engageSurvivor, scavengeGun, seekBody } from "./hostiles";
 import { BOT_LOB_ELEV, lobSpeed, THROW_LOFT, throwGrenade } from "./grenades";
 import { carries, otherGun, refillAmmo, swapTo, takeGun } from "./loadout";
 import { FLOOD_HEIGHT, torsoCenterY } from "./hitzones";
@@ -147,9 +147,9 @@ export function updateInfectedAi(
   // Hive mind — one alerted Flood wakes neighbors
   for (const inf of infected) {
     if (inf.state === "dead" || inf.state === "exploded") continue;
-    if (!inf.alerted || inf.kind === "raider") continue;
+    if (!inf.alerted) continue;
     for (const other of infected) {
-      if (other.id === inf.id || other.alerted || other.kind === "raider") continue;
+      if (other.id === inf.id || other.alerted) continue;
       if (other.state === "dead" || other.state === "exploded") continue;
       if (dist(inf.pos, other.pos) < 420) other.alerted = true;
     }
@@ -290,7 +290,7 @@ export function updateInfectedAi(
       const visible = d < 900 && world.los(eye, bodyPoint(s, CHEST_HEIGHT));
       const spore = s.bileTimer > 0 ? 0.45 : 1;
       const infecting = s.infection > 40 ? 0.7 : 1;
-      const score = inf.kind === "raider" ? d : d * spore * infecting;
+      const score = d * spore * infecting;
       const hear =
         inf.alerted ||
         s.bileTimer > 0 ||
@@ -304,22 +304,6 @@ export function updateInfectedAi(
       }
     }
 
-    const opponent = nearestOpponent(inf, infected, world, Math.min(600, best * (inf.kind === "raider" ? 1.25 : 0.9)));
-    if (opponent || inf.kind === "raider") {
-      const enemy = opponent ?? target;
-      if (enemy) {
-        inf.alerted = true;
-        if (opponent && inf.kind === "carrier" && dist(inf.pos, opponent.pos) < 70 &&
-            Math.abs(inf.elev - opponent.elev) < MELEE_HEIGHT) {
-          born.push(...explodeBoomer(inf, survivors, fx));
-        } else {
-          engageOpponent(inf, enemy, infected, survivors, world, dt, fx, climbOf(inf));
-        }
-      } else {
-        wander(inf, world, dt);
-      }
-      continue;
-    }
     if (inf.kind === "combat") {
       if ((!target || best > 105) && scavengeGun(inf, level.pickups, world, dt)) continue;
       if (target && inf.gun && inf.gun.mag + inf.gun.reserve > 0) {
@@ -328,7 +312,7 @@ export function updateInfectedAi(
         const d = Math.hypot(dist(inf.pos, target.pos), aim.y - muzzle.y);
         if (d > 58 && d < Math.min(430, WEAPONS[inf.gun.id].range * 0.8) && world.los(muzzle, aim)) {
           inf.alerted = true;
-          engageOpponent(inf, target, infected, survivors, world, dt, fx);
+          engageSurvivor(inf, target, survivors, world, dt, fx);
           continue;
         }
       }
@@ -541,7 +525,6 @@ function countNearbyFlood(
 ): number {
   let n = 0;
   for (const o of infected) {
-    if (o.kind === "raider") continue;
     if (o.id === self.id || o.state === "dead" || o.state === "exploded") continue;
     if (dist(self.pos, o.pos) < radius) n++;
   }

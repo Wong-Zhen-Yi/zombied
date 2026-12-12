@@ -1,4 +1,4 @@
-import { FORM_CANON, type ParasiteKind } from "./floodmodels";
+import { FORM_CANON } from "./floodmodels";
 import type { Infected, InfectedKind } from "./types";
 
 /**
@@ -37,7 +37,6 @@ export const FLOOD_HEIGHT: Record<InfectedKind, number> = {
   whip: 50,
   ranged: 56,
   pure: 88,
-  raider: 58,
 };
 
 /** Damage scale for limb hits (head uses the weapon's multiplier). */
@@ -60,7 +59,7 @@ export function zonesFor(kind: InfectedKind, radius: number): ZoneShape[] {
  * the meshes: x, z and r scale with the radius, y and ry with the height.
  */
 const L = (x: number, y: number, z: number, r: number, ry?: number): ZoneShape => ({ zone: "leg", x, y, z, r, ry });
-const CANON_ZONES: Record<ParasiteKind, ZoneShape[]> = {
+const CANON_ZONES: Record<InfectedKind, ZoneShape[]> = {
   // One generous blob: pods die to any hit anyway
   infection: [{ zone: "torso", x: 0, y: 8.5, z: 0, r: 12 }],
   // Sculpted mesh (combatsculpt.ts): the clawed arm is on +x, the human arm on -x
@@ -120,14 +119,6 @@ const CANON_ZONES: Record<ParasiteKind, ZoneShape[]> = {
 };
 
 function buildZones(kind: InfectedKind, R: number, H: number): ZoneShape[] {
-  if (kind === "raider") {
-    return [
-      { zone: "head", x: 0, y: H * 0.86, z: 1, r: 8 },
-      { zone: "torso", x: 0, y: H * 0.57, z: 0, r: 12, ry: 15 },
-      ...[-1, 1].map((side) => ({ zone: "arm" as const, x: side * 14, y: H * 0.66, z: 1, r: 7 })),
-      ...[-1, 1].map((side) => L(side * R * 0.42, H * 0.205, 0, 7)),
-    ];
-  }
   const canon = FORM_CANON[kind];
   const sx = R / canon.R;
   const sy = H / canon.H;
