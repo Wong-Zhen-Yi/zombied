@@ -14,7 +14,7 @@ zombied
 
 Or double-click [`zombied.cmd`](zombied.cmd). First time, also run `zombied config` so `zombied` is on your user PATH.
 
-That installs deps if needed, starts the Vite server, and opens the browser. Click **Start Campaign** to capture the mouse.
+That installs deps if needed, starts the Vite server, and opens the browser. Click **Start AI Playtest** to watch the AI play. Press **B** to take over, then click the game to capture the mouse.
 
 | Command | What it does |
 | --- | --- |
