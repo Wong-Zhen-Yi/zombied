@@ -5,6 +5,8 @@ import type { CombatFx } from "./combat";
 import { Effects } from "./effects";
 import { FLOOD_FORM_LABEL } from "./entities";
 import { FLOOD_HEIGHT } from "./hitzones";
+import { WALL_HEIGHT } from "./map";
+import { onGround } from "./world";
 import { aimFov, HIP_FOV, WEAPONS } from "./weapons";
 import {
   makeCharacterBody,
@@ -20,14 +22,12 @@ import type {
   Level,
   LevelWall,
   Projectile,
+  Ramp,
   Survivor,
   WeaponId,
 } from "./types";
 
 export const EYE_HEIGHT = 56;
-export const WALL_HEIGHT = 130;
-export const BRIDGE_DECK_Y = 110;
-export const BRIDGE_THICK = 32;
 
 type MeshRecord = {
   mesh: THREE.Object3D;
@@ -210,6 +210,8 @@ export class View3D {
       this.wallGroup.add(meshForWall(w, mats, bi++));
     }
 
+    for (const ramp of level.ramps) this.wallGroup.add(meshForRamp(ramp, mats));
+
     // Signs + dig-in props
     this.wallGroup.add(makeBillboard(1200, 520, mats));
     this.wallGroup.add(makeBillboard(3860, 480, mats)); // Hotel Zanzibar street face
@@ -298,7 +300,7 @@ export class View3D {
 
   private addPickupMesh(p: Level["pickups"][number]): THREE.Object3D {
     const mesh = makePickupMesh(p.kind, p.gun);
-    mesh.position.set(p.pos.x, 0, p.pos.y);
+    mesh.position.set(p.pos.x, p.elev, p.pos.y);
     setShadows(mesh);
     this.scene.add(mesh);
     this.pickupMeshes.set(p.id, mesh);
@@ -386,7 +388,8 @@ export class View3D {
         rec.mesh.rotation.z = 0;
       }
       animateLegs(rec, s.pos.x, s.pos.y, s.state === "alive");
-      rec.mesh.position.set(s.pos.x, 0, s.pos.y);
+      rec.mesh.position.set(s.pos.x, s.elev, s.pos.y);
+      rec.mesh.scale.y = 1 - s.crouch * 0.32;
       rec.mesh.rotation.y = -s.facing + Math.PI / 2;
     }
     for (const [id, rec] of this.survivorMeshes) {
@@ -430,7 +433,7 @@ export class View3D {
         if (arm) arm.visible = false;
         rec.armGone = true;
       }
-      rec.mesh.position.set(inf.pos.x, 0, inf.pos.y);
+      rec.mesh.position.set(inf.pos.x, inf.elev, inf.pos.y);
       rec.mesh.rotation.y = -inf.facing + Math.PI / 2;
       // Stagger: rock back hard on a heavy hit, twitch on a flinch
       const reel = inf.staggerMax > 0 ? inf.stagger / inf.staggerMax : 0;
@@ -492,12 +495,12 @@ export class View3D {
         this.scene.add(mesh);
         this.projectileMeshes.set(p.id, mesh);
       }
-      mesh.position.set(p.pos.x, p.y ?? 40, p.pos.y);
+      mesh.position.set(p.pos.x, p.y, p.pos.y);
       if (p.kind === "plasma") {
         // Stuck plasma pulses faster as the fuse runs down
         const pulse = 1 + 0.25 * Math.sin(now / (p.stuck ? 40 : 90));
         mesh.scale.setScalar(pulse);
-      } else if (!p.stuck && (p.y === undefined || Math.hypot(p.vel.x, p.vel.y) > 5)) {
+      } else if (!p.stuck && Math.hypot(p.vel.x, p.vel.y) > 5) {
         mesh.rotation.x = now / 90;
       }
     }
@@ -517,8 +520,8 @@ export class View3D {
           ? 18
           : local.state === "dead"
             ? 12
-            : EYE_HEIGHT - local.crouch * 20 + local.height;
-      this.camera.position.set(local.pos.x, eye, local.pos.y);
+            : EYE_HEIGHT - local.crouch * 20;
+      this.camera.position.set(local.pos.x, local.elev + eye, local.pos.y);
       const euler = new THREE.Euler(this.pitch, this.yaw, 0, "YXZ");
       this.camera.quaternion.setFromEuler(euler);
       const aimed = aimFov(local.weapon, local.zoomLevel);
@@ -531,7 +534,7 @@ export class View3D {
       // Walk bob follows how far the player actually moved this frame
       const moved = Math.hypot(local.pos.x - this.lastEye.x, local.pos.y - this.lastEye.y);
       this.lastEye.set(local.pos.x, local.pos.y);
-      const walking = moved > 0.2 && moved < 40 && local.height <= 0.01;
+      const walking = moved > 0.2 && moved < 40 && onGround(local);
       if (walking) this.bob += moved * 0.055;
       this.bobAmount += ((walking ? 1 : 0) - this.bobAmount) * Math.min(1, dt * 8);
 
@@ -732,39 +735,19 @@ function meshForWall(
   index: number,
 ): THREE.Object3D {
   const style = w.style ?? "building";
+  const base = w.base;
+  const height = w.top - base;
   switch (style) {
-    case "bridge": {
-      const group = new THREE.Group();
-      const deck = boxFromRect(w, BRIDGE_THICK, mats.bridge, BRIDGE_DECK_Y);
-      group.add(deck);
-      // Road surface tint on top of deck
-      const roadTop = boxFromRect(
-        { x: w.x + 8, y: w.y + 16, w: w.w - 16, h: w.h - 32 },
-        2,
-        mats.trim,
-        BRIDGE_DECK_Y + BRIDGE_THICK,
-      );
-      group.add(roadTop);
-      const railH = 22;
-      const railN = boxFromRect(
-        { x: w.x, y: w.y, w: w.w, h: 10 },
-        railH,
-        mats.bridge,
-        BRIDGE_DECK_Y + BRIDGE_THICK,
-      );
-      const railS = boxFromRect(
-        { x: w.x, y: w.y + w.h - 10, w: w.w, h: 10 },
-        railH,
-        mats.bridge,
-        BRIDGE_DECK_Y + BRIDGE_THICK,
-      );
-      group.add(railN, railS);
-      return group;
-    }
-    case "pillar": {
-      const h = BRIDGE_DECK_Y + BRIDGE_THICK;
-      return boxFromRect(w, h, mats.pillar);
-    }
+    case "bridge":
+    case "pillar":
+    case "interior":
+    case "rubble":
+    case "gate":
+      return boxFromRect(w, height, mats[style]!, base);
+    case "slab":
+      return boxFromRect(w, height, mats.trim, base);
+    case "rail":
+      return boxFromRect(w, height, mats.bridge, base);
     case "tower": {
       const group = new THREE.Group();
       const stem = boxFromRect(
@@ -798,34 +781,52 @@ function meshForWall(
       return group;
     }
     case "hotel":
-      return makeFacadeBuilding(w, WALL_HEIGHT * 2.35, mats.hotel, mats, true);
-    case "interior":
-      return boxFromRect(w, WALL_HEIGHT * 0.95, mats.interior);
+      return base === 0 && height > WALL_HEIGHT
+        ? makeFacadeBuilding(w, height, mats.hotel, mats, true)
+        : boxFromRect(w, height, mats.hotel, base);
     case "aa":
       return makeAaGun(w, mats);
     case "wreck":
       return makePelicanWreck(w, mats);
-    case "rubble":
-      return boxFromRect(w, 26 + (index % 3) * 6, mats.rubble);
-    case "gate":
-      return boxFromRect(w, WALL_HEIGHT * 0.9, mats.gate);
     default: {
       const palette = [mats.building, mats.building2, mats.building3];
-      const mat = palette[index % palette.length]!;
-      const area = w.w * w.h;
-      // Vary height hard so the skyline isn't a flat roof line
-      const stories =
-        area > 70000 ? 5 : area > 45000 ? 4 : area > 25000 ? 3 : 2;
-      const jitter = ((index * 17) % 5) * 0.12;
-      const h = WALL_HEIGHT * (0.7 + stories * 0.38 + jitter);
-      return makeFacadeBuilding(w, h, mat, mats, false);
+      return makeFacadeBuilding(w, height, palette[index % palette.length]!, mats, false);
     }
   }
 }
 
+function meshForRamp(r: Ramp, mats: WallMats): THREE.Object3D {
+  const mat = r.style === "bridge" ? mats.bridge : r.style === "hotel" ? mats.interior : mats.trim;
+  const xAxis = r.rise === "e" || r.rise === "w";
+  const forward = r.rise === "e" || r.rise === "s";
+  if (r.stairs) {
+    const group = new THREE.Group();
+    const count = Math.ceil((r.high - r.low) / 9);
+    for (let i = 0; i < count; i++) {
+      const step = forward ? i : count - 1 - i;
+      const w = xAxis ? r.w / count : r.w;
+      const h = xAxis ? r.h : r.h / count;
+      const rect = { x: r.x + (xAxis ? w * step : 0), y: r.y + (xAxis ? 0 : h * step), w, h };
+      group.add(boxFromRect(rect, r.low + (r.high - r.low) * (i + 0.5) / count, mat));
+    }
+    return group;
+  }
+  const mesh = boxFromRect(r, r.high, mat);
+  const positions = mesh.geometry.attributes.position!;
+  const length = xAxis ? r.w : r.h;
+  for (let i = 0; i < positions.count; i++) {
+    if (positions.getY(i) <= 0) continue;
+    const coord = xAxis ? positions.getX(i) : positions.getZ(i);
+    const fraction = 0.5 + (forward ? coord : -coord) / length;
+    positions.setY(i, r.low + (r.high - r.low) * fraction - r.high / 2);
+  }
+  mesh.geometry.computeVertexNormals();
+  return mesh;
+}
+
 /** Cream Mid-East / Old Mombasa facade with punched windows. */
 function makeFacadeBuilding(
-  w: LevelWall,
+  w: Pick<LevelWall, "x" | "y" | "w" | "h">,
   height: number,
   bodyMat: THREE.Material,
   mats: WallMats,
@@ -1061,7 +1062,7 @@ function makeSkylineBlock(
   const palette = [mats.building, mats.building2, mats.building3];
   const mat = palette[index % palette.length]!;
   return makeFacadeBuilding(
-    { x, y: z, w, h: d, style: "building" },
+    { x, y: z, w, h: d },
     h,
     mat,
     mats,

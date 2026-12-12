@@ -36,6 +36,7 @@ export function dropGun(
   id: WeaponId,
   ammo: GunAmmo,
   at: { x: number; y: number },
+  elev: number,
   pickups: Pickup[],
 ): void {
   if (WEAPONS[id].sword && ammo.mag <= 0) return; // a spent sword just fizzles out
@@ -43,6 +44,7 @@ export function dropGun(
     id: uid("gun"),
     kind: "weapon",
     pos: v(at.x, at.y),
+    elev,
     taken: false,
     gun: id,
     ammo: { mag: ammo.mag, reserve: ammo.reserve },
@@ -64,7 +66,7 @@ export function dropGun(
 /** Drop a dual-wielder's left-hand gun (Halo 2: to throw, melee or swap). */
 export function dropLeft(s: Survivor, pickups: Pickup[]): void {
   if (!s.left) return;
-  dropGun(s.left.id, s.left, { x: s.pos.x + 10, y: s.pos.y + 6 }, pickups);
+  dropGun(s.left.id, s.left, s.pos, s.ground, pickups);
   s.left = null;
 }
 
@@ -104,7 +106,7 @@ export function takeGun(s: Survivor, p: Pickup, pickups: Pickup[]): void {
     s.stash[s.weapon] = { mag: s.mag, reserve: s.reserve };
     s.carry.push(p.gun);
   } else {
-    dropGun(s.weapon, { mag: s.mag, reserve: s.reserve }, p.pos, pickups);
+    dropGun(s.weapon, { mag: s.mag, reserve: s.reserve }, p.pos, p.elev, pickups);
     s.carry[s.carry.indexOf(s.weapon)] = p.gun;
   }
   equip(s, p.gun, ammo);

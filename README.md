@@ -41,14 +41,15 @@ Default URL: `http://127.0.0.1:5173` (`ZOMBIED_PORT` / `ZOMBIED_HOST` override).
 - **Flood voices:** each form has its own sound: infection forms chitter, combat forms growl, Carriers gurgle, stalkers screech, whip forms rattle and hiss, ranged forms click and moan, and the Pure form roars. They cry out when they spot you, lunge or swing, and die, and growl now and then when idle. They get quieter with distance.
 - **Adaptive music**, made in the browser (no recordings). It is an original score in D minor that follows the AI Director: a sparse drone and glassy notes when calm, taiko drums and a rising drone in build, driving drums with a low string riff and a monk-like choir at peak, and a heavier cue with brass stabs and a low choir for the finale or when a Pure form is alive. Layers crossfade over a few seconds. A short cue plays when you win or lose.
 - **Survivor callouts:** the player and bots speak short lines through the browser's speech synthesis (each survivor gets a different voice and pitch): reloading, grenade out, Carrier or Pure form spotted, I'm down, help, reviving, healing, ammo here, nice shot. A subtitle shows each line. Lines are rate-limited, and urgent ones (down, Pure form) cut in. With no speech voices installed, you still get the subtitles.
-- One map: Outskirts (hotel → highway underpass → courtyard → beach → extraction)
+- **Outskirts traversal:** take the ramps onto the highway deck or stay on the street below. The broken span drops into the underpass. Courtyard steps lead to raised cover, and the hotel has a street balcony and an upper floor with stairs down to the lobby. The route still leads through the beach and tunnel to extraction.
+- **Height affects combat:** shoot from the balcony, duck behind low cover, and bounce grenades off ramps and decks. Cover reduces blast damage, and pickups and revives require reaching the right floor. Teammates and Flood use ramps and stairs, and stalkers and infection forms can leap up short ledges.
 - 1 player + 3 AI survivors
 - Commons + Hunter / Smoker / Boomer + Tank on finale
 - AI Director pacing
 - Guns, melee lunge and shove, reload, friendly fire
 - Incap / bleed / revive, medkits, pills, ammo
 - **Halo 2 weapon sandbox:** pistol, magnum, SMG, pump shotgun, assault rifle, Battle Rifle (3-round burst, 2× zoom), Sniper Rifle (scoped, two zoom levels, wild from the hip) and an Energy Sword (lunges at anything within ~4 m in front of you; its battery drains 10% per swing).
-- **Two-weapon carry:** you hold two guns. Picking up a third swaps out the one in your hands, which drops where you stand with its rounds still in it. Walk over a gun you already carry to take its spare rounds. Guns are placed around the map: a shotgun, rifle and pistol in the starting LZ, a magnum and BR on the plaza, a pair of SMGs in courtyard 2, the sniper rifle in sniper alley under the highway, the sword in the hotel's lower hall, a shotgun and BR on the beach, a rifle and magnum in the tunnel.
+- **Two-weapon carry:** you hold two guns. Picking up a third swaps out the one in your hands, which drops where you stand with its rounds still in it. Walk over a gun you already carry to take its spare rounds. Guns are placed around the map: a shotgun, rifle and pistol in the starting LZ, a magnum and BR on the plaza, a pair of SMGs in courtyard 2, the sniper rifle on the east highway span, the sword in the hotel's lower hall, a shotgun and BR on the beach, a rifle and magnum in the tunnel.
 - **Dual-wielding** (Halo 2 rules): with a one-handed gun (pistol, SMG, magnum) in hand, hold use on another one-handed gun to take it in your left hand. Each trigger fires one gun, reload reloads both, and there's no aiming down sights. Throwing a grenade, meleeing or swapping weapons drops the left gun. Dual-wielded guns are a little less accurate.
 - **Melee:** one Flood form within reach gets a Halo lunge and a hard hit (kills a combat form). Two or more right in your face get the L4D shove instead: light damage, but it staggers and pushes back the whole crowd. Melee also rips a latched spore off you. With the sword in hand, melee swings the sword.
 - **Grenades:** frag (arcs, bounces off walls and the floor, 2 s fuse), plasma (sticks to the first Flood form it touches, or wherever it lands, then 1 s fuse; a stuck form takes the full blast), plus the L4D pipe bomb and molotov. Up to 4 frags, 4 plasmas, 2 pipes and 2 molotovs. Frag and plasma grenades are picked up by walking over them; you start with 2 frags and a plasma.
@@ -71,7 +72,7 @@ Default bindings follow modern shooters (Call of Duty / Apex-style layouts).
 | Aim down sights | RMB (hold) | LT (hold) |
 | Sprint | Shift (hold) | L3 (click to toggle) |
 | Crouch | C (toggle) / Ctrl (hold) | B (toggle) |
-| Jump | Space | A |
+| Jump onto low cover or across gaps | Space | A |
 | Reload (both guns when dual-wielding) | R | X |
 | Use / pick up / swap gun / revive (hold) | E or F | X when a prompt is shown |
 | Dual-wield a one-handed gun | Hold E or F on it | Hold X on it |

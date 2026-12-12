@@ -43,16 +43,10 @@ import {
 import { createDirector, updateDirector } from "./director";
 import { createInfected, createSurvivors, resetIds } from "./entities";
 import { Input } from "./input";
-import {
-  allWalls,
-  createOutskirtsLevel,
-  losClear,
-  pointInRect,
-  resolveCircleWalls,
-  separateSurvivors,
-} from "./map";
-import { clamp, dist, v } from "./math";
+import { createOutskirtsLevel, pointInRect, separateSurvivors } from "./map";
+import { clamp, dist, v, type Vec2 } from "./math";
 import { EYE_HEIGHT, View3D } from "./view3d";
+import { bodyPoint, onGround, SURVIVOR_HEIGHT, type World } from "./world";
 import type {
   DirectorState,
   GamePhase,
@@ -93,7 +87,8 @@ const RUMBLE: Partial<Record<WeaponId, [number, number, number]>> = {
 const WALK_PICKUP = 30;
 const SPRINT_MULT = 1.65;
 const JUMP_SPEED = 290;
-const GRAVITY = 820;
+/** Pickups and revives reach this far up or down (not through a floor). */
+const REACH_HEIGHT = 40;
 
 export class Game {
   canvas: HTMLCanvasElement;
@@ -140,10 +135,10 @@ export class Game {
     this.survivors = createSurvivors(this.level.spawnPoints);
     // Opening Flood mix — several forms visible early
     this.infected = [
-      ...this.level.infectedSpawns.slice(0, 4).map((p) => createInfected("combat", p)),
-      ...this.level.infectedSpawns.slice(4, 7).map((p) => createInfected("infection", p)),
-      createInfected("stalker", this.level.infectedSpawns[7]!),
-      createInfected("carrier", this.level.infectedSpawns[8]!),
+      ...this.level.infectedSpawns.slice(0, 4).map((p) => createInfected("combat", p, p.elev)),
+      ...this.level.infectedSpawns.slice(4, 7).map((p) => createInfected("infection", p, p.elev)),
+      createInfected("stalker", this.level.infectedSpawns[7]!, this.level.infectedSpawns[7]!.elev),
+      createInfected("carrier", this.level.infectedSpawns[8]!, this.level.infectedSpawns[8]!.elev),
     ];
     this.projectiles = [];
     this.director = createDirector();
@@ -196,7 +191,7 @@ export class Game {
       return;
     }
 
-    const walls = allWalls(this.level);
+    const world = this.level.world;
     const player = this.survivors.find((s) => s.isPlayer)!;
 
     for (const s of this.survivors) {
@@ -209,7 +204,7 @@ export class Game {
       s.shoveCooldown = Math.max(0, s.shoveCooldown - dt);
       s.grenadeCooldown = Math.max(0, s.grenadeCooldown - dt);
       tickLeft(s, dt);
-      updateLunge(s, walls, this.infected, this.survivors, this.fx, dt);
+      updateLunge(s, world, this.infected, this.survivors, this.fx, dt);
       s.callHelpTimer = Math.max(0, s.callHelpTimer - dt);
       if (s.bileTimer > 0) s.bileTimer = Math.max(0, s.bileTimer - dt);
       if (s.reloadTimer > 0) {
@@ -247,7 +242,7 @@ export class Game {
       }
     }
 
-    this.handlePlayer(player, walls, dt);
+    this.handlePlayer(player, world, dt);
     this.handleInteract(player, dt);
     this.useContext = this.prompt !== "";
 
@@ -265,13 +260,16 @@ export class Game {
     updateSurvivorBots(
       this.survivors,
       this.infected,
-      walls,
+      world,
       this.level,
       dt,
       this.fx,
       calledHelp,
       this.projectiles,
     );
+    // One gravity / landing step per survivor per frame (all their moves
+    // above slide them across the map; this drops, lands and steps them)
+    for (const s of this.survivors) world.settle(s, dt, SURVIVOR_HEIGHT);
 
     for (const s of this.survivors) {
       if (s.state !== "incap" || !s.beingRevivedBy) continue;
@@ -286,14 +284,14 @@ export class Game {
         s.reviveProgress = 0;
         continue;
       }
-      updateRevive(reviver, s, dt, this.fx);
+      updateRevive(reviver, s, dt, this.fx, world);
     }
 
     const floodBorn = updateInfectedAi(
       this.infected,
       this.survivors,
       this.level,
-      walls,
+      world,
       dt,
       this.fx,
     );
@@ -320,7 +318,7 @@ export class Game {
     this.projectiles = updateProjectiles(
       this.projectiles,
       dt,
-      walls,
+      world,
       this.infected,
       this.survivors,
       this.fx,
@@ -330,11 +328,13 @@ export class Game {
       const near = this.survivors.some(
         (s) =>
           s.state !== "dead" &&
+          s.elev < 40 &&
           s.pos.x > this.level.endSaferoom.x - 450 &&
           dist(s.pos, v(this.level.door.x, this.level.door.y + 60)) < 180,
       );
       if (near || this.director.finaleActive) {
         this.level.doorOpen = true;
+        world.openDoor();
         sfx.door();
         this.fx.floats.push({
           pos: v(this.level.door.x, this.level.door.y),
@@ -349,7 +349,7 @@ export class Game {
       (i) => i.state !== "exploded" && i.state !== "dead",
     );
     this.floodVoices.update(dt, this.infected, player);
-    this.callouts.update(dt, this.survivors, this.infected, this.level.pickups, walls, this.fx);
+    this.callouts.update(dt, this.survivors, this.infected, this.level.pickups, world, this.fx);
 
     updateFx(this.fx, dt);
     this.checkWinLose();
@@ -423,7 +423,8 @@ export class Game {
       const d3 = Math.hypot(horiz, dy);
       const window = Math.atan2(infectedAimRadius(inf) * 3, d3);
       if (ang > window * 1.8) continue;
-      if (!losClear(player.pos, inf.pos, allWalls(this.level))) continue;
+      const aimPoint = { x: inf.pos.x, y: infectedAimY(inf), z: inf.pos.y };
+      if (!this.level.world.los({ x: player.pos.x, y: eyeY, z: player.pos.y }, aimPoint)) continue;
       if (!best || ang / window < best.ang / best.window) {
         best = { dYaw, dPitch, ang, window };
       }
@@ -445,20 +446,16 @@ export class Game {
       player.facing + player.recoilYaw,
       player.pitch + player.recoil,
       weapon.range,
-      allWalls(this.level),
+      this.level.world,
       this.infected,
     );
   }
 
-  handlePlayer(
-    player: Survivor,
-    walls: ReturnType<typeof allWalls>,
-    dt: number,
-  ): void {
+  handlePlayer(player: Survivor, world: World, dt: number): void {
     this.aimOnEnemy = false;
     if (player.state === "dead") return;
     const input = this.input;
-    const grounded = player.height <= 0.01;
+    const grounded = onGround(player);
 
     // --- Stance: crouch (C toggles, Ctrl holds, controller B toggles) ---
     if (input.pressed("crouchToggle")) this.crouchToggled = !this.crouchToggled;
@@ -489,7 +486,7 @@ export class Game {
     if (!adsWanted) player.zoomLevel = 0;
 
     // --- Look: aiming slows it, more so the further a scope zooms ---
-    const eyeY = EYE_HEIGHT - player.crouch * CROUCH_DROP + player.height;
+    const eyeY = player.elev + EYE_HEIGHT - player.crouch * CROUCH_DROP;
     const zoomFov = aimFov(player.weapon, player.zoomLevel);
     const zoomScale =
       Math.tan(((zoomFov / 2) * Math.PI) / 180) / Math.tan(((ADS_FOV / 2) * Math.PI) / 180);
@@ -518,7 +515,7 @@ export class Game {
       // A spore on you can be shot or meleed off; you just can't walk away
       if (pinnedBySpore(player, this.infected)) {
         if (input.pressed("melee")) {
-          melee(player, walls, this.infected, this.survivors, this.fx);
+          melee(player, world, this.infected, this.survivors, this.fx);
         }
         if (this.reloadPressed()) reloadAll(player);
         this.handleFire(player, eyeY, dt);
@@ -552,21 +549,9 @@ export class Game {
       }
     }
 
-    // --- Jump ---
-    if (grounded) {
-      player.height = 0;
-      player.velY = 0;
-      if (input.pressed("jump") && !this.jumpEatenByStand) {
-        player.velY = JUMP_SPEED;
-        player.height = 0.02;
-      }
-    } else {
-      player.velY -= GRAVITY * dt;
-      player.height += player.velY * dt;
-      if (player.height <= 0) {
-        player.height = 0;
-        player.velY = 0;
-      }
+    // --- Jump (World.settle carries it: gravity, ceilings, landing) ---
+    if (grounded && input.pressed("jump") && !this.jumpEatenByStand) {
+      player.velY = JUMP_SPEED;
     }
     this.jumpEatenByStand = false;
 
@@ -609,22 +594,12 @@ export class Game {
       const wishZ = forwardZ * -mz + rightZ * mx;
       player.vel.x = wishX * speed;
       player.vel.y = wishZ * speed;
-      player.pos.x += wishX * speed * dt;
-      player.pos.y += wishZ * speed * dt;
+      world.moveBody(player, wishX * speed * dt, wishZ * speed * dt, 0, SURVIVOR_HEIGHT);
     } else {
       player.vel.x = 0;
       player.vel.y = 0;
     }
-
-    const resolved = resolveCircleWalls(
-      player.pos.x,
-      player.pos.y,
-      player.radius,
-      walls,
-    );
-    player.pos.x = resolved.x;
-    player.pos.y = resolved.y;
-    separateSurvivors(this.survivors, walls);
+    separateSurvivors(this.survivors, world);
 
     // --- Weapons: 1 / 2 pick a slot; wheel, Y and D-pad swap ---
     const pickups = this.level.pickups;
@@ -648,7 +623,7 @@ export class Game {
     if (input.pressed("melee")) {
       // Halo 2: meleeing while dual-wielding drops the left gun
       dropLeft(player, pickups);
-      melee(player, walls, this.infected, this.survivors, this.fx);
+      melee(player, world, this.infected, this.survivors, this.fx);
       input.rumble(0.35, 0.2, 90);
     }
     if (input.pressed("medkit")) useMedkit(player, this.fx);
@@ -682,11 +657,11 @@ export class Game {
     }
     if (input.pressed("callHelp")) player.callHelpTimer = 3;
 
-    this.handleFire(player, eyeY, dt);
+    this.handleFire(player, player.elev + EYE_HEIGHT - player.crouch * CROUCH_DROP, dt);
   }
 
   handleFire(player: Survivor, eyeY: number, dt: number): void {
-    const walls = allWalls(this.level);
+    const world = this.level.world;
     const aim = (): FireAim => ({
       mode: "fps",
       origin: { x: player.pos.x, y: eyeY, z: player.pos.y },
@@ -694,7 +669,7 @@ export class Game {
       pitch: player.pitch + player.recoil,
     });
     const shoot = (burstRound = false) =>
-      tryFire(player, aim(), walls, this.infected, this.survivors, this.fx, true, burstRound);
+      tryFire(player, aim(), world, this.infected, this.survivors, this.fx, true, burstRound);
     const afterShot = () => {
       this.view.setLook(player.facing + player.recoilYaw, player.pitch + player.recoil);
       const r = RUMBLE[player.weapon] ?? [0.2, 0.3, 60];
@@ -712,7 +687,7 @@ export class Game {
 
     if (weapon.sword) {
       if (this.input.pressed("fire")) {
-        swordSwing(player, walls, this.infected, this.survivors, this.fx);
+        swordSwing(player, world, this.infected, this.survivors, this.fx);
         if (player.lunge) afterShot();
       }
       return;
@@ -757,9 +732,13 @@ export class Game {
     if (player.pinnedBy || player.smokedBy) return;
     const pickups = this.level.pickups;
 
+    const world = this.level.world;
+    const canReach = (pos: Vec2, elev: number, height = 8) =>
+      Math.abs(elev - player.elev) < REACH_HEIGHT &&
+      world.los(bodyPoint(player, 34), { x: pos.x, y: elev + height, z: pos.y });
     // Walk-over pickups (Halo): grenades, and spare rounds from guns you carry
     for (const p of pickups) {
-      if (p.taken || dist(player.pos, p.pos) > WALK_PICKUP) continue;
+      if (p.taken || dist(player.pos, p.pos) > WALK_PICKUP || !canReach(p.pos, p.elev)) continue;
       if (p.kind === "frag" || p.kind === "plasma") {
         const room = GRENADE_MAX[p.kind] - grenadeCount(player, p.kind);
         if (room > 0) {
@@ -776,7 +755,8 @@ export class Game {
       (s) =>
         s.id !== player.id &&
         s.state === "incap" &&
-        dist(s.pos, player.pos) < 48,
+        dist(s.pos, player.pos) < 48 &&
+        canReach(s.pos, s.elev, 18),
     );
     if (downed) {
       this.prompt = `Hold E — Revive ${downed.name}`;
@@ -794,7 +774,7 @@ export class Game {
     for (const p of pickups) {
       if (p.taken || p.kind === "frag" || p.kind === "plasma") continue;
       const d = dist(player.pos, p.pos);
-      if (d > nearD) continue;
+      if (d > nearD || !canReach(p.pos, p.elev)) continue;
       if (p.kind === "weapon" && p.gun && carries(player, p.gun) && !canDualWield(player, p.gun)) {
         continue; // already carried: its ammo was taken by walking over it
       }
@@ -888,7 +868,7 @@ export class Game {
     }
     if (this.level.doorOpen) {
       const allIn = living.every((s) =>
-        pointInRect(s.pos.x, s.pos.y, this.level.endSaferoom),
+        s.elev < 40 && pointInRect(s.pos.x, s.pos.y, this.level.endSaferoom),
       );
       if (allIn && living.length > 0) {
         if (this.phase === "playing") {

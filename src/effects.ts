@@ -265,7 +265,8 @@ export class Effects {
       const blast = d.radius >= 80;
       const fire = blast && d.color === "#d4782a";
       const plasma = blast && d.color === PLASMA_BLAST_COLOR;
-      const at = this.to.set(d.pos.x, 4, d.pos.y);
+      const elev = d.elev ?? 0;
+      const at = this.to.set(d.pos.x, elev + 4, d.pos.y);
       if (!mesh) {
         mesh = new THREE.Mesh(
           this.decalGeo,
@@ -280,12 +281,12 @@ export class Effects {
           }),
         );
         mesh.rotation.set(-Math.PI / 2, 0, Math.random() * Math.PI * 2);
-        mesh.position.set(d.pos.x, 1.8, d.pos.y);
+        mesh.position.set(d.pos.x, elev + 1.8, d.pos.y);
         mesh.scale.setScalar(d.radius);
         this.scene.add(mesh);
         this.decals.set(d, mesh);
 
-        const up = at.clone().setY(24);
+        const up = at.clone().setY(elev + 24);
         if (blast) {
           this.glow.emit(up, { count: 70, color: plasma ? 0x60b8ff : 0xff8a2a, boost: 2.5, speed: 130, size: 22, life: 0.5, gravity: 90 });
           this.matter.emit(up, { count: 26, color: 0x75685a, speed: 55, size: 44, life: 1.4, gravity: -25 });
@@ -315,7 +316,7 @@ export class Effects {
           gravity: -90,
           spread: d.radius * 1.3,
         });
-        this.blastLight.position.set(d.pos.x, 40, d.pos.y);
+        this.blastLight.position.set(d.pos.x, elev + 40, d.pos.y);
         this.blastTime = Math.max(this.blastTime, 0.1 + Math.random() * 0.08);
       }
     }
