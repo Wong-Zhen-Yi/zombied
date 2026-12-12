@@ -60,6 +60,26 @@ Default URL: `http://127.0.0.1:5173` (`ZOMBIED_PORT` / `ZOMBIED_HOST` override).
 | C / V | Pipe / Molotov |
 | Space | Call bots for help |
 | Esc | Release mouse |
+| Mouse wheel | Next / previous weapon |
+
+Each gun keeps its own magazine and reserve; the pistol has unlimited reserve. Ammo piles refill every gun you carry.
+
+Mouse sensitivity, stick look speed and invert Y are on the title screen (saved in this browser's local storage). Single mouse jumps over 180 px are ignored. Remote-desktop links can report those when the cursor re-centres, which shows up as the camera spinning.
+
+### Controller (standard gamepad layout)
+
+| Input | Action |
+| --- | --- |
+| Left stick / L3 | Move / sprint |
+| Right stick | Look |
+| RT | Shoot |
+| LT or B | Shove |
+| X | Reload |
+| Y | Use / revive (hold) |
+| A | Jump / call help |
+| LB / RB | Previous / next weapon |
+| D-pad ↑ ↓ ← → | Medkit / pills / pipe / molotov |
+| Start or A | Start / play again |
 
 ## Specs
 

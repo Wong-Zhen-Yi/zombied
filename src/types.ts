@@ -63,6 +63,8 @@ export interface WeaponDef {
   reloadTime: number;
   magSize: number;
   reserveMax: number;
+  /** Never runs out of reserve (L4D pistol). */
+  infiniteReserve?: boolean;
   automatic: boolean;
   shove?: boolean;
   /** Halo-style bloom added per shot (radians). */
@@ -110,8 +112,14 @@ export interface Survivor {
   /** Flood infection 0–100; at 100 (or death while infected) → combat form. */
   infection: number;
   weapon: WeaponId;
+  /** Rounds in the equipped weapon's magazine. */
   mag: number;
+  /** Spare rounds for the equipped weapon. */
   reserve: number;
+  /** Mag / reserve for carried weapons that are not equipped. */
+  stash: Partial<Record<WeaponId, { mag: number; reserve: number }>>;
+  /** Camera kick from firing (radians, decays back to 0). */
+  recoil: number;
   fireCooldown: number;
   reloadTimer: number;
   shoveCooldown: number;

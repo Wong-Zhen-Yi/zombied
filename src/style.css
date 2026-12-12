@@ -684,3 +684,32 @@ button:hover {
     font-size: 0.95rem;
   }
 }
+
+.controls .pad {
+  margin-top: 0.4rem;
+  opacity: 0.85;
+}
+
+.settings {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0.9rem 0 1.1rem;
+  font-size: 0.85rem;
+}
+
+.settings label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.settings input[type="range"] {
+  flex: 1;
+  accent-color: currentColor;
+}
+
+.settings output {
+  min-width: 2.5ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

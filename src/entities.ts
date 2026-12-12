@@ -1,6 +1,6 @@
 import { v, type Vec2 } from "./math";
 import type { Infected, InfectedKind, Survivor, WeaponId } from "./types";
-import { WEAPONS } from "./weapons";
+import { WEAPON_ORDER, WEAPONS } from "./weapons";
 
 let nextId = 1;
 
@@ -22,8 +22,8 @@ const SURVIVOR_DEFS = [
 export function createSurvivors(spawns: Vec2[]): Survivor[] {
   return SURVIVOR_DEFS.map((def, i) => {
     const spawn = spawns[i] ?? spawns[0] ?? v(100, 100);
-    // Halo-flavored kits — Magnum / Shotgun / BR / Sniper
-    const loadout: WeaponId[] = ["magnum", "shotgun", "br", "sniper"];
+    // Player starts on the pistol with all four slots; bots carry one primary
+    const loadout: WeaponId[] = ["pistol", "shotgun", "rifle", "smg"];
     const weapon = loadout[i] ?? "rifle";
     const defW = WEAPONS[weapon];
     return {
@@ -58,6 +58,19 @@ export function createSurvivors(spawns: Vec2[]): Survivor[] {
       weapon,
       mag: defW.magSize,
       reserve: Math.floor(defW.reserveMax * 0.5),
+      stash:
+        i === 0
+          ? Object.fromEntries(
+              WEAPON_ORDER.filter((id) => id !== weapon).map((id) => [
+                id,
+                {
+                  mag: WEAPONS[id].magSize,
+                  reserve: Math.floor(WEAPONS[id].reserveMax * 0.5),
+                },
+              ]),
+            )
+          : {},
+      recoil: 0,
       fireCooldown: 0,
       reloadTimer: 0,
       shoveCooldown: 0,

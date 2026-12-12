@@ -79,10 +79,12 @@ export function tryFire(
     return;
   }
 
-  // Halo 3 BR spends 3 rounds per burst trigger
+  // BR fires a 3-round burst per trigger pull
   const ammoCost = shooter.weapon === "br" ? Math.min(3, shooter.mag) : 1;
   shooter.mag -= ammoCost;
-  shooter.fireCooldown = weapon.fireRate;
+  // Add (not set) so leftover frame time carries into the next shot and
+  // automatic fire keeps its real rate instead of rounding up to whole frames.
+  shooter.fireCooldown = Math.max(shooter.fireCooldown, -0.05) + weapon.fireRate;
   sfx.shoot(shooter.weapon, shooter.isPlayer);
 
   const bloomAdd = weapon.bloomPerShot ?? 0.01;
@@ -99,19 +101,20 @@ export function tryFire(
       ? (aim as FireAim)
       : { mode: "point", aim: aim as Vec2 };
 
-  // Halo camera punch — kick pitch up a hair on fire
+  // Camera kick: a temporary offset that settles back, so sustained fire
+  // doesn't walk your aim up into the sky.
   if (shooter.isPlayer && fireAim.mode === "fps") {
     const kick =
       shooter.weapon === "shotgun"
-        ? 0.055
+        ? 0.045
         : shooter.weapon === "sniper"
-          ? 0.07
-          : shooter.weapon === "magnum"
-            ? 0.038
+          ? 0.06
+          : shooter.weapon === "magnum" || shooter.weapon === "pistol"
+            ? 0.022
             : shooter.weapon === "br"
-              ? 0.028
-              : 0.018;
-    shooter.pitch = Math.min(1.4, shooter.pitch + kick);
+              ? 0.024
+              : 0.009;
+    shooter.recoil = Math.min(0.12, shooter.recoil + kick);
   }
 
   let origin: { x: number; y: number; z: number };
@@ -320,7 +323,7 @@ export function startReload(s: Survivor): void {
   const w = WEAPONS[s.weapon];
   if (s.reloadTimer > 0) return;
   if (s.mag >= w.magSize) return;
-  if (s.reserve <= 0) return;
+  if (s.reserve <= 0 && !w.infiniteReserve) return;
   s.reloadTimer = w.reloadTime;
   if (s.isPlayer) sfx.reloadStart();
 }
@@ -328,9 +331,9 @@ export function startReload(s: Survivor): void {
 export function finishReload(s: Survivor): void {
   const w = WEAPONS[s.weapon];
   const need = w.magSize - s.mag;
-  const take = Math.min(need, s.reserve);
+  const take = w.infiniteReserve ? need : Math.min(need, s.reserve);
   s.mag += take;
-  s.reserve -= take;
+  if (!w.infiniteReserve) s.reserve -= take;
   s.reloadTimer = 0;
   if (s.isPlayer) sfx.reloadDone();
 }

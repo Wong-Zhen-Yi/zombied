@@ -1,21 +1,26 @@
 import type { WeaponDef, WeaponId } from "./types";
 
-/** Tuned toward Halo 3 sandbox pacing (bloom, burst BR, heavy magnum). */
+/**
+ * Player slots 1–4 follow Left 4 Dead (pistol / SMG / pump shotgun / rifle):
+ * fireRate is seconds between shots, magSize and reserveMax are rounds.
+ * Magnum / BR / sniper stay as bot-only sidearms.
+ */
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
   pistol: {
     id: "pistol",
     name: "Pistol",
-    damage: 22,
+    damage: 24,
     pellets: 1,
-    spread: 0.028,
+    spread: 0.02,
     range: 560,
-    fireRate: 0.28,
-    reloadTime: 1.15,
-    magSize: 12,
-    reserveMax: 72,
+    fireRate: 0.175,
+    reloadTime: 1.6,
+    magSize: 15,
+    reserveMax: 0,
+    infiniteReserve: true,
     automatic: false,
-    bloomPerShot: 0.012,
-    bloomMax: 0.06,
+    bloomPerShot: 0.01,
+    bloomMax: 0.05,
   },
   magnum: {
     id: "magnum",
@@ -35,47 +40,47 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   smg: {
     id: "smg",
     name: "SMG",
-    damage: 11,
+    damage: 14,
     pellets: 1,
-    spread: 0.045,
+    spread: 0.03,
     range: 460,
-    fireRate: 0.07,
-    reloadTime: 1.9,
-    magSize: 60,
-    reserveMax: 300,
+    fireRate: 0.065,
+    reloadTime: 2.2,
+    magSize: 50,
+    reserveMax: 480,
     automatic: true,
-    bloomPerShot: 0.014,
-    bloomMax: 0.14,
+    bloomPerShot: 0.006,
+    bloomMax: 0.07,
   },
   shotgun: {
     id: "shotgun",
-    name: "Shotgun",
-    damage: 18,
+    name: "Pump Shotgun",
+    damage: 16,
     pellets: 10,
-    spread: 0.2,
-    range: 240,
-    fireRate: 0.9,
-    reloadTime: 2.5,
-    magSize: 6,
-    reserveMax: 36,
+    spread: 0.11,
+    range: 260,
+    fireRate: 0.875,
+    reloadTime: 2.8,
+    magSize: 8,
+    reserveMax: 128,
     automatic: false,
-    bloomPerShot: 0.04,
-    bloomMax: 0.08,
+    bloomPerShot: 0.02,
+    bloomMax: 0.04,
   },
   rifle: {
     id: "rifle",
     name: "Assault Rifle",
-    damage: 14,
+    damage: 22,
     pellets: 1,
-    spread: 0.035,
-    range: 580,
-    fireRate: 0.085,
-    reloadTime: 2.2,
-    magSize: 32,
-    reserveMax: 288,
+    spread: 0.018,
+    range: 620,
+    fireRate: 0.0875,
+    reloadTime: 2.3,
+    magSize: 50,
+    reserveMax: 360,
     automatic: true,
-    bloomPerShot: 0.018,
-    bloomMax: 0.16,
+    bloomPerShot: 0.005,
+    bloomMax: 0.06,
   },
   br: {
     id: "br",
@@ -123,7 +128,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   },
 };
 
-export const WEAPON_ORDER: WeaponId[] = ["magnum", "rifle", "shotgun", "br"];
+export const WEAPON_ORDER: WeaponId[] = ["pistol", "smg", "shotgun", "rifle"];
 
 export const TEAMMATE_WEAPONS: WeaponId[] = [
   "magnum",
