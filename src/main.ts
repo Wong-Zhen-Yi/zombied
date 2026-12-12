@@ -2,9 +2,11 @@ import "./style.css";
 import { Game } from "./game";
 import { bindHud } from "./hud";
 import { loadCombatForm } from "./combatform";
+import { loadModelPack } from "./modelpack";
 
 // Loaded before anything can spawn; a failure falls back to the procedural combat form.
 await loadCombatForm().catch((error) => console.warn(error));
+await loadModelPack();
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const game = new Game(canvas);
