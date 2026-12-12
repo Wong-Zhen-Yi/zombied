@@ -45,9 +45,9 @@ Default URL: `http://127.0.0.1:5173` (`ZOMBIED_PORT` / `ZOMBIED_HOST` override).
 - **Height affects combat:** shoot from the balcony, duck behind low cover, and bounce grenades off ramps and decks. Cover reduces blast damage, and pickups and revives require reaching the right floor. Teammates and Flood use ramps and stairs, and stalkers and infection forms can leap up short ledges.
 - 1 player + 3 AI survivors
 - Commons + Hunter / Smoker / Boomer + Tank on finale
-- AI Director pacing
+- **AI Director pacing:** Flood arrive in waves with a short pause before reinforcements. Carrier pods take a moment after bursting to start attacking.
 - Guns, melee lunge and shove, reload, friendly fire
-- Incap / bleed / revive, medkits, pills, ammo
+- Incap / bleed / revive, medkits, pills, ammo. One bot holds a revive while the others engage nearby Flood. Solid cover breaks a whip grab.
 - **Halo 2 weapon sandbox:** pistol, magnum, SMG, pump shotgun, assault rifle, Battle Rifle (3-round burst, 2× zoom), Sniper Rifle (scoped, two zoom levels, wild from the hip) and an Energy Sword (lunges at anything within ~4 m in front of you; its battery drains 10% per swing).
 - **Two-weapon carry:** you hold two guns. Picking up a third swaps out the one in your hands, which drops where you stand with its rounds still in it. Walk over a gun you already carry to take its spare rounds. Guns are placed around the map: a shotgun, rifle and pistol in the starting LZ, a magnum and BR on the plaza, a pair of SMGs in courtyard 2, the sniper rifle on the east highway span, the sword in the hotel's lower hall, a shotgun and BR on the beach, a rifle and magnum in the tunnel.
 - **Dual-wielding** (Halo 2 rules): with a one-handed gun (pistol, SMG, magnum) in hand, hold use on another one-handed gun to take it in your left hand. Each trigger fires one gun, reload reloads both, and there's no aiming down sights. Throwing a grenade, meleeing or swapping weapons drops the left gun. Dual-wielded guns are a little less accurate.

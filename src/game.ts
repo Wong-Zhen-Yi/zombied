@@ -761,7 +761,7 @@ export class Game {
     if (downed) {
       this.prompt = `Hold E — Revive ${downed.name}`;
       if (this.useHeld()) {
-        if (downed.beingRevivedBy !== player.id) beginRevive(player, downed);
+        if (downed.beingRevivedBy !== player.id) beginRevive(player, downed, world);
       } else if (downed.beingRevivedBy === player.id) {
         downed.beingRevivedBy = null;
         downed.reviveProgress = 0;

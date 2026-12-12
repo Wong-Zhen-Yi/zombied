@@ -13,6 +13,7 @@ import { separateSurvivors } from "./map";
 import {
   addInfection,
   CHEST_HEIGHT,
+  beginRevive,
   MELEE_HEIGHT,
   damageSurvivor,
   explodeBoomer,
@@ -197,7 +198,8 @@ export function updateInfectedAi(
 
     if (inf.state === "tongue" && inf.targetId) {
       const victim = living.find((s) => s.id === inf.targetId);
-      if (!victim || victim.state === "dead") {
+      if (!victim || inf.specialTimer <= 0 ||
+          !world.los(floodEye(inf), bodyPoint(victim, CHEST_HEIGHT))) {
         releaseTongue(inf, survivors);
         continue;
       }
@@ -621,28 +623,22 @@ export function updateSurvivorBots(
       }
     }
 
-    if (needHelp && (playerCalledHelp || dist(bot.pos, needHelp.pos) < 500)) {
-      if (player && player.state !== "dead") {
-        const flank = followSlotPoint(player, slot);
-        const toHelp = norm(sub(needHelp.pos, flank));
-        moveTarget = {
-          x: needHelp.pos.x - toHelp.x * 36 + (flank.x - player.pos.x) * 0.15,
-          y: needHelp.pos.y - toHelp.y * 36 + (flank.y - player.pos.y) * 0.15,
-        };
-      } else {
-        moveTarget = { ...needHelp.pos };
-      }
+    const helping = needHelp && (playerCalledHelp || dist(bot.pos, needHelp.pos) < 500);
+    if (helping) {
+      if (needHelp.state === "incap" && !needHelp.beingRevivedBy) beginRevive(bot, needHelp, world);
+      shootTarget = nearest;
       moveRef = needHelp.ground;
-      const sameFloor = Math.abs(needHelp.elev - bot.elev) < 40;
-      if (needHelp.state === "incap" && sameFloor && dist(bot.pos, needHelp.pos) < 45) {
-        needHelp.beingRevivedBy = bot.id;
-      }
-      if (needHelp.pinnedBy) {
-        const hunter = livingInf.find((i) => i.id === needHelp.pinnedBy);
-        if (hunter) shootTarget = hunter;
-      } else if (needHelp.smokedBy) {
-        const smoker = livingInf.find((i) => i.id === needHelp.smokedBy);
-        if (smoker) shootTarget = smoker;
+      const grabber = livingInf.find((i) => i.id === (needHelp.pinnedBy ?? needHelp.smokedBy));
+      if (grabber && seesForm(bot, grabber, world)) shootTarget = grabber;
+
+      if (needHelp.beingRevivedBy === bot.id) {
+        moveTarget = bot.pos;
+        moveRef = bot.ground;
+      } else if (needHelp.beingRevivedBy) {
+        moveTarget = player && !regroup ? followSlotPoint(player, slot) : bot.pos;
+        moveRef = player && !regroup ? player.ground : bot.ground;
+      } else {
+        moveTarget = needHelp.pos;
       }
     } else if (regroup) {
       shootTarget = nearest;
@@ -710,7 +706,8 @@ export function updateSurvivorBots(
     if (
       player &&
       player.state === "alive" &&
-      !revivingClose &&
+      !helping &&
+      !regroup &&
       blocksPlayerAim(player, bot)
     ) {
       moveTarget = clearAimPoint(player, bot, slot);
@@ -746,13 +743,13 @@ export function updateSurvivorBots(
     }
 
     // On another floor: waypoints to the ramp / stairs (jumping small ledges)
-    const steer = world.navStep(bot, bot.nav, moveTarget.x, moveTarget.y, moveGround, JUMP_CLIMB, dt);
-    const pathing = bot.nav.path.length > 0;
+    const steer = revivingClose ? bot.pos : world.navStep(bot, bot.nav, moveTarget.x, moveTarget.y, moveGround, JUMP_CLIMB, dt);
+    const pathing = !revivingClose && bot.nav.path.length > 0;
     const to = sub(steer, bot.pos);
     const dMove = Math.hypot(to.x, to.y);
     let stepX = 0;
     let stepY = 0;
-    if (dMove > 8 || (pathing && dMove > 1) || sepX || sepY) {
+    if (!revivingClose && (dMove > 8 || (pathing && dMove > 1) || sepX || sepY)) {
       const desired = dMove > 8 || pathing ? norm(to) : { x: 0, y: 0 };
       const mx = desired.x + sepX * 0.85;
       const my = desired.y + sepY * 0.85;
@@ -771,7 +768,7 @@ export function updateSurvivorBots(
       const inReach = Math.abs(shootTarget.elev - bot.elev) < MELEE_HEIGHT;
       if (w.sword) {
         if (d < w.range && inReach) swordSwing(bot, world, infected, survivors, fx);
-      } else if (d < reach && inReach && bot.shoveCooldown <= 0 && shootTarget.kind !== "pure") {
+      } else if (!revivingClose && d < reach && inReach && bot.shoveCooldown <= 0 && shootTarget.kind !== "pure") {
         // In your face: melee (lunge, or shove a crowd)
         melee(bot, world, infected, survivors, fx);
       } else if (bot.mag <= 0 && bot.reloadTimer <= 0 && bot.reserve > 0) {
