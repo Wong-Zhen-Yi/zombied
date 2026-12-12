@@ -382,6 +382,7 @@ export interface DirectorState {
   phase: "calm" | "build" | "peak" | "relax";
   commonsAlive: number;
   specialCooldown: number;
+  waveCooldown: number;
   tankSpawned: boolean;
   finaleActive: boolean;
 }

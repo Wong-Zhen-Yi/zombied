@@ -746,6 +746,8 @@ export function explodeBoomer(
       { x: inf.pos.x + Math.cos(a) * 28, y: inf.pos.y + Math.sin(a) * 28 },
       inf.elev,
     );
+    // Let the squad shoot or shove the emerging pods before they can attack.
+    pod.attackCooldown = pod.specialTimer = 0.5;
     pod.alerted = true;
     pods.push(pod);
   }
@@ -888,11 +890,17 @@ export function killSurvivor(s: Survivor, fx: CombatFx): void {
   });
 }
 
-export function beginRevive(reviver: Survivor, target: Survivor): void {
+function inReviveReach(reviver: Survivor, target: Survivor, world: World, range: number): boolean {
+  return dist(reviver.pos, target.pos) <= range &&
+    Math.abs(reviver.elev - target.elev) <= 40 &&
+    world.los(bodyPoint(reviver, 34), bodyPoint(target, 18));
+}
+
+export function beginRevive(reviver: Survivor, target: Survivor, world: World): void {
   if (reviver.state !== "alive") return;
-  if (target.state !== "incap") return;
+  if (target.state !== "incap" || target.beingRevivedBy) return;
   if (reviver.pinnedBy || reviver.smokedBy) return;
-  if (dist(reviver.pos, target.pos) > 48 || Math.abs(reviver.elev - target.elev) > 40) return;
+  if (!inReviveReach(reviver, target, world, 48)) return;
   target.beingRevivedBy = reviver.id;
 }
 
@@ -904,13 +912,12 @@ export function updateRevive(
   world: World,
 ): void {
   if (target.beingRevivedBy !== reviver.id) return;
-  if (reviver.state !== "alive" || target.state !== "incap") {
+  if (reviver.state !== "alive" || reviver.pinnedBy || reviver.smokedBy || target.state !== "incap") {
     target.beingRevivedBy = null;
     target.reviveProgress = 0;
     return;
   }
-  if (dist(reviver.pos, target.pos) > 52 || Math.abs(reviver.elev - target.elev) > 40 ||
-      !world.los(bodyPoint(reviver, 34), bodyPoint(target, 18))) {
+  if (!inReviveReach(reviver, target, world, 52)) {
     target.beingRevivedBy = null;
     target.reviveProgress = 0;
     return;

@@ -13,6 +13,7 @@ export function createDirector(): DirectorState {
     phase: "calm",
     commonsAlive: 0,
     specialCooldown: 8,
+    waveCooldown: 0,
     tankSpawned: false,
     finaleActive: false,
   };
@@ -35,6 +36,7 @@ export function updateDirector(
     d.finaleActive = true;
     d.phase = "peak";
     d.peakTimer = 50;
+    d.waveCooldown = 0;
     d.intensity = 1;
   }
 
@@ -46,6 +48,7 @@ export function updateDirector(
   ).length;
   d.commonsAlive = combatAlive + podsAlive;
   d.specialCooldown = Math.max(0, d.specialCooldown - dt);
+  d.waveCooldown = Math.max(0, d.waveCooldown - dt);
 
   const incapCount = living.filter((s) => s.state === "incap").length;
   const pinned = living.filter((s) => s.pinnedBy || s.smokedBy).length;
@@ -102,38 +105,25 @@ export function updateDirector(
     }
   }
 
-  // Combat-form swarm cap
-  const maxCombat = d.finaleActive ? 32 : Math.floor(8 + d.intensity * 22);
-  if (
-    combatAlive < maxCombat &&
-    (d.phase === "build" || d.phase === "peak" || d.finaleActive)
-  ) {
-    const burst = d.phase === "peak" || d.finaleActive ? randInt(3, 6) : randInt(1, 2);
-    for (let i = 0; i < burst; i++) {
-      if (combatAlive + spawned.filter((x) => x.kind === "combat").length >= maxCombat)
-        break;
+  // Give the squad time to use the opening they create by clearing a wave.
+  if (d.waveCooldown <= 0 && (d.phase === "build" || d.phase === "peak")) {
+    const peak = d.phase === "peak";
+    d.waveCooldown = d.finaleActive ? 1.25 : peak ? 1.5 : 2;
+    const combatCap = d.finaleActive ? 32 : Math.floor(8 + d.intensity * 22);
+    const combatCount = Math.min(combatCap - combatAlive, peak ? randInt(3, 6) : randInt(1, 2));
+    for (let i = 0; i < combatCount; i++) {
       const spawn = pickSpawnAwayFromSurvivors(level, living, 200);
-      if (spawn) {
-        const c = createInfected("combat", spawn, spawn.elev);
-        c.alerted = d.phase !== "calm";
-        spawned.push(c);
-      }
+      if (!spawn) continue;
+      const form = createInfected("combat", spawn, spawn.elev);
+      form.alerted = true;
+      spawned.push(form);
     }
-  }
-
-  // Infection-form pod showers
-  const maxPods = d.finaleActive ? 16 : Math.floor(3 + d.intensity * 10);
-  if (
-    podsAlive < maxPods &&
-    (d.phase === "build" || d.phase === "peak" || d.finaleActive) &&
-    chance(d.phase === "peak" ? 0.55 : 0.25)
-  ) {
-    const n = d.phase === "peak" || d.finaleActive ? randInt(2, 4) : 1;
-    for (let i = 0; i < n; i++) {
-      if (podsAlive + spawned.filter((x) => x.kind === "infection").length >= maxPods)
-        break;
-      const spawn = pickSpawnAwayFromSurvivors(level, living, 180);
-      if (spawn) {
+    const podCap = d.finaleActive ? 16 : Math.floor(3 + d.intensity * 10);
+    if (podsAlive < podCap && chance(peak ? 0.55 : 0.25)) {
+      const podCount = Math.min(podCap - podsAlive, peak ? randInt(2, 4) : 1);
+      for (let i = 0; i < podCount; i++) {
+        const spawn = pickSpawnAwayFromSurvivors(level, living, 180);
+        if (!spawn) continue;
         const pod = createInfected("infection", spawn, spawn.elev);
         pod.alerted = true;
         spawned.push(pod);
