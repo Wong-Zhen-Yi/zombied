@@ -349,12 +349,11 @@ export function tryFire(
   }
 }
 
-/** A hostile fires an inaccurate round at either opposing faction. */
+/** An armed Flood form fires an inaccurate round at the survivors. */
 export function fireHostileGun(
   source: Infected,
   aim: P3,
   world: World,
-  infected: Infected[],
   survivors: Survivor[],
   fx: CombatFx,
 ): void {
@@ -370,23 +369,18 @@ export function fireHostileGun(
   }
 
   gun.mag--;
-  const raider = source.kind === "raider";
-  source.attackCooldown = Math.max(raider ? 0.52 : 0.32, weapon.fireRate) * randRange(1, 1.3);
+  source.attackCooldown = Math.max(0.32, weapon.fireRate) * randRange(1, 1.3);
   sfx.shoot(gun.id, false);
   const origin = bodyPoint(source, FLOOD_HEIGHT[source.kind] * 0.6);
   const dx = aim.x - origin.x;
   const dz = aim.z - origin.z;
   const yaw = Math.atan2(-dx, -dz);
   const pitch = Math.atan2(aim.y - origin.y, Math.hypot(dx, dz));
-  const spread = weapon.spread + (raider ? 0.035 : 0.09);
+  const spread = weapon.spread + 0.09;
   const pellets = Math.min(weapon.pellets, 5);
-  const born: Infected[] = [];
   for (let pellet = 0; pellet < pellets; pellet++) {
     const end = shotEnd(origin, yaw + randRange(-spread, spread), pitch + randRange(-spread * 0.6, spread * 0.6), weapon.range);
     let t = world.raycast(origin, end);
-    const enemy = firstInfectedHit(origin, end, infected, t,
-      (inf) => !isDown(inf) && (inf.kind === "raider") !== raider);
-    if (enemy) t = enemy.hit.t;
     let survivor: Survivor | null = null;
     for (const s of survivors) {
       if (s.state === "dead") continue;
@@ -404,14 +398,8 @@ export function fireHostileGun(
     });
     if (survivor) {
       damageSurvivor(survivor, Math.min(14, weapon.damage * 0.42), fx, "hostile-gun");
-    } else if (enemy) {
-      const damage = weapon.damage * (raider ? 0.7 : 0.85);
-      const head = enemy.hit.zone === "head";
-      born.push(...damageInfected(enemy.inf, damage * (head ? weapon.headshotMult : 1), fx, survivors, !head));
-      hitReact(enemy.inf, damage, source.pos, survivors);
     }
   }
-  infected.push(...born);
 }
 
 function isShootable(inf: Infected): boolean {
@@ -437,7 +425,6 @@ const POISE: Record<InfectedKind, number> = {
   whip: 80,
   ranged: 90,
   pure: 420,
-  raider: 40,
 };
 
 /**
@@ -827,8 +814,8 @@ export function damageInfected(
     if (inf.state === "tongue") releaseTongue(inf, survivors);
     inf.state = "dead";
     const canRise = inf.kind === "combat" && bodyShot && !inf.reanimated;
-    if (canRise || inf.kind === "raider") {
-      inf.corpse = { hp: 30, life: 26, rise: canRise ? randRange(6, 10) : null };
+    if (canRise) {
+      inf.corpse = { hp: 30, life: 26, rise: randRange(6, 10) };
     }
   }
   return [];

@@ -37,8 +37,7 @@ export type InfectedKind =
   | "stalker" // fast pure-ish leaper
   | "whip" // tendril grab form
   | "ranged" // pure form — spine volley
-  | "pure" // pure form — heavy melee
-  | "raider"; // Helix squad soldier
+  | "pure"; // pure form — heavy melee
 
 export type SurvivorState = "alive" | "incap" | "dead";
 
@@ -400,7 +399,6 @@ export interface DirectorState {
   phase: "calm" | "build" | "peak" | "relax";
   commonsAlive: number;
   specialCooldown: number;
-  squadCooldown: number;
   waveCooldown: number;
   tankSpawned: boolean;
   finaleActive: boolean;

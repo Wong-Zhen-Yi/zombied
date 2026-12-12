@@ -1,6 +1,6 @@
-import { CHEST_HEIGHT, corpseCenter, damageInfected, damageSurvivor, fireHostileGun, hitReact, type CombatFx } from "./combat";
+import { CHEST_HEIGHT, corpseCenter, damageSurvivor, fireHostileGun, type CombatFx } from "./combat";
 import { createInfected } from "./entities";
-import { FLOOD_HEIGHT, torsoCenterY } from "./hitzones";
+import { FLOOD_HEIGHT } from "./hitzones";
 import { dropGun } from "./loadout";
 import { angleTo, dist, norm, randRange, sub, v } from "./math";
 import type { Infected, NavPoint, Pickup, Survivor, WeaponId } from "./types";
@@ -12,9 +12,9 @@ export const RISE_TIME = 0.85;
 const POD_INCUBATION = 2.2;
 
 export function armHostile(inf: Infected): Infected {
-  const id = inf.kind === "raider" ? "arc" : FLOOD_GUNS[Math.floor(Math.random() * FLOOD_GUNS.length)]!;
+  const id = FLOOD_GUNS[Math.floor(Math.random() * FLOOD_GUNS.length)]!;
   const w = WEAPONS[id];
-  inf.gun = { id, mag: Math.ceil(w.magSize * 0.65), reserve: inf.kind === "raider" ? 24 : 8 };
+  inf.gun = { id, mag: Math.ceil(w.magSize * 0.65), reserve: 8 };
   inf.attackCooldown = randRange(0.5, 1.1);
   return inf;
 }
@@ -142,37 +142,16 @@ export function moveHostile(inf: Infected, goal: NavPoint, world: World, dt: num
   world.moveBody(inf, dir.x * step, dir.y * step, dt, FLOOD_HEIGHT[inf.kind], climb);
 }
 
-export function nearestOpponent(
+/** An armed combat form shoots the survivor, strikes if they are touching, or closes in. */
+export function engageSurvivor(
   inf: Infected,
-  infected: Infected[],
-  world: World,
-  range: number,
-): Infected | undefined {
-  let best: Infected | undefined;
-  let score = range;
-  for (const other of infected) {
-    if ((other.kind === "raider") === (inf.kind === "raider") || other.state === "dead" || other.state === "exploded") continue;
-    const d = Math.hypot(dist(inf.pos, other.pos), inf.elev - other.elev);
-    if (d >= score || !world.los(bodyPoint(inf, FLOOD_HEIGHT[inf.kind] * 0.65), { x: other.pos.x, y: torsoCenterY(other), z: other.pos.y })) continue;
-    score = d;
-    best = other;
-  }
-  return best;
-}
-
-export function engageOpponent(
-  inf: Infected,
-  target: Infected | Survivor,
-  infected: Infected[],
+  target: Survivor,
   survivors: Survivor[],
   world: World,
   dt: number,
   fx: CombatFx,
-  climb = STEP,
 ): void {
-  const other = "kind" in target ? target : null;
   const aim = bodyPoint(target, target.state === "incap" ? 16 : CHEST_HEIGHT);
-  if (other) aim.y = torsoCenterY(other);
   const d = Math.hypot(dist(inf.pos, target.pos), aim.y - inf.elev - FLOOD_HEIGHT[inf.kind] * 0.6);
   inf.facing = angleTo(inf.pos, target.pos);
   inf.targetId = target.id;
@@ -182,7 +161,7 @@ export function engageOpponent(
     inf.state = "attack";
     inf.vel = v();
     world.settle(inf, dt, FLOOD_HEIGHT[inf.kind]);
-    fireHostileGun(inf, aim, world, infected, survivors, fx);
+    fireHostileGun(inf, aim, world, survivors, fx);
     return;
   }
   if (d < inf.radius + target.radius + 20 && world.los(origin, aim)) {
@@ -190,17 +169,11 @@ export function engageOpponent(
     inf.vel = v();
     world.settle(inf, dt, FLOOD_HEIGHT[inf.kind]);
     if (inf.attackCooldown <= 0) {
-      const damage = inf.kind === "pure" ? 36 : inf.kind === "combat" && inf.armLost ? 6 : 15;
-      if ("kind" in target) {
-        infected.push(...damageInfected(target, damage, fx, survivors));
-        hitReact(target, damage, inf.pos, survivors);
-      } else {
-        damageSurvivor(target, 6, fx, "raider-melee");
-      }
+      damageSurvivor(target, 6, fx, "hostile-melee");
       inf.attackCooldown = 0.65;
     }
     return;
   }
   inf.state = "chase";
-  moveHostile(inf, { ...target.pos, elev: target.ground }, world, dt, inf.speed, climb);
+  moveHostile(inf, { ...target.pos, elev: target.ground }, world, dt, inf.speed);
 }

@@ -25,7 +25,6 @@ import {
   makeFloodBody,
   makeLeftViewmodel,
   makePickupMesh,
-  makeRaiderBody,
   makeViewmodel,
   makeWorldGun,
 } from "./shapes";
@@ -465,7 +464,7 @@ export class View3D {
         const h = FLOOD_HEIGHT[inf.kind];
         const group = inf.corpse?.survivorColor
           ? makeCharacterBody(inf.radius, h, inf.corpse.survivorColor)
-          : inf.kind === "raider" ? makeRaiderBody(inf.radius, h) : makeFloodBody(inf.kind, inf.radius, h);
+          : makeFloodBody(inf.kind, inf.radius, h);
         // Yaw first, then lean in the body's own frame (stagger)
         group.rotation.order = "YXZ";
         if (inf.kind !== "combat" && inf.kind !== "infection") {

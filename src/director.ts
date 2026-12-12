@@ -14,7 +14,6 @@ export function createDirector(): DirectorState {
     phase: "calm",
     commonsAlive: 0,
     specialCooldown: 8,
-    squadCooldown: 16,
     waveCooldown: 0,
     tankSpawned: false,
     finaleActive: false,
@@ -44,14 +43,12 @@ export function updateDirector(
   const combatAlive = infected.filter(
     (i) => (i.kind === "combat" && i.state !== "dead") || i.corpse?.rise != null,
   ).length;
-  const raiders = infected.filter((i) => i.kind === "raider" && i.state !== "dead").length;
   const armed = infected.filter((i) => i.kind === "combat" && i.state !== "dead" && i.gun).length;
   const podsAlive = infected.filter(
     (i) => i.kind === "infection" && i.state !== "dead" && i.state !== "exploded",
   ).length;
   d.commonsAlive = combatAlive + podsAlive;
   d.specialCooldown = Math.max(0, d.specialCooldown - dt);
-  d.squadCooldown -= dt;
   d.waveCooldown -= dt;
   const waveReady = d.waveCooldown <= 0;
   if (waveReady) d.waveCooldown = d.finaleActive ? 1.25 : 1.8;
@@ -63,7 +60,7 @@ export function updateDirector(
     incapCount * 0.2 +
     pinned * 0.25 +
     infectedHosts * 0.15 +
-    Math.min(1, (d.commonsAlive + raiders * 2) / 24) * 0.3;
+    Math.min(1, d.commonsAlive / 24) * 0.3;
 
   switch (d.phase) {
     case "calm":
@@ -115,23 +112,8 @@ export function updateDirector(
     }
   }
 
-  if (waveReady && d.squadCooldown <= 0 && raiders === 0 && !d.finaleActive &&
-      d.phase === "build" && incapCount === 0 && pinned === 0 && pressure < 0.3) {
-    const spawn = pickSpawnAwayFromSurvivors(level, living, 260, false, 700);
-    if (spawn) {
-      for (const offset of [0, -42, 42]) {
-        const pos = v(spawn.x, spawn.y + offset);
-        const elev = level.world.support(pos.x, pos.y, 14, spawn.elev + 18);
-        if (Math.abs(elev - spawn.elev) > 18 || level.world.resolve(pos.x, pos.y, 14, elev, 58).pushed) continue;
-        spawned.push(armHostile(createInfected("raider", pos, elev)));
-      }
-      if (spawned.some((i) => i.kind === "raider")) d.squadCooldown = randRange(42, 64);
-    }
-  }
-
-  // Reserve room for bodies that can get up and scale back during crossfire.
-  const squadPressure = (raiders + spawned.filter((i) => i.kind === "raider").length) * 2;
-  const maxCombat = (d.finaleActive ? 23 : Math.floor(6 + d.intensity * 15)) - squadPressure - incapCount * 2;
+  // Reserve room for bodies that can get up.
+  const maxCombat = (d.finaleActive ? 23 : Math.floor(6 + d.intensity * 15)) - incapCount * 2;
   if (
     waveReady && combatAlive < maxCombat &&
     (d.phase === "build" || d.phase === "peak" || d.finaleActive)
@@ -144,7 +126,7 @@ export function updateDirector(
       if (spawn) {
         const c = createInfected("combat", spawn, spawn.elev);
         c.alerted = true;
-        const maxArmed = d.finaleActive ? 4 : raiders > 0 ? 2 : 3;
+        const maxArmed = d.finaleActive ? 4 : 3;
         if (armed + spawned.filter((i) => i.kind === "combat" && i.gun).length < maxArmed && chance(0.26)) armHostile(c);
         spawned.push(c);
       }
@@ -152,7 +134,7 @@ export function updateDirector(
   }
 
   // Infection-form pod showers
-  const maxPods = d.finaleActive ? 11 : Math.max(2, Math.floor(3 + d.intensity * 7) - squadPressure);
+  const maxPods = d.finaleActive ? 11 : Math.max(2, Math.floor(3 + d.intensity * 7));
   if (
     waveReady && podsAlive < maxPods &&
     (d.phase === "build" || d.phase === "peak" || d.finaleActive) &&
@@ -186,7 +168,7 @@ export function updateDirector(
   }
 
   // Specials: carrier / whip (and stalker packs already covered by pods)
-  if (waveReady && d.specialCooldown <= 0 && d.intensity > 0.3 && (d.finaleActive || squadPressure === 0 && incapCount === 0)) {
+  if (waveReady && d.specialCooldown <= 0 && d.intensity > 0.3 && (d.finaleActive || incapCount === 0)) {
     const roll = Math.random();
     const kind =
       roll < 0.28

@@ -13,13 +13,12 @@ import type { InfectedKind } from "./types";
  * its animated tubes (tendrils, feelers, quills) and a membrane material for its glow.
  */
 
-export type ParasiteKind = Exclude<InfectedKind, "raider">;
 type V3 = [number, number, number];
 type Mat = "flesh" | "bone" | "cloth";
 type Geo = THREE.BufferGeometry;
 
 /** Canonical radius and height each model is authored at (matches entity stats / FLOOD_HEIGHT). */
-export const FORM_CANON: Record<ParasiteKind, { R: number; H: number }> = {
+export const FORM_CANON: Record<InfectedKind, { R: number; H: number }> = {
   infection: { R: 7, H: 28 },
   combat: { R: 12, H: 50 },
   stalker: { R: 13, H: 46 },
@@ -833,13 +832,13 @@ function pure(b: Builder): void {
   b.sac([-8, 50, 12], [4.5, 5, 3.4], { part: "part:sac", pulse: 0.05, speed: 1 });
 }
 
-const FORMS: Record<ParasiteKind, (b: Builder) => void> = { infection, combat, stalker, whip, ranged, carrier, pure };
+const FORMS: Record<InfectedKind, (b: Builder) => void> = { infection, combat, stalker, whip, ranged, carrier, pure };
 const VARIANTS = 3;
 /** Per-form trim so every form lands under the triangle budget at each preset. */
-const DETAIL_SCALE: Record<ParasiteKind, number> = { infection: 1, combat: 0.74, stalker: 0.95, whip: 0.88, ranged: 1, carrier: 1, pure: 0.86 };
+const DETAIL_SCALE: Record<InfectedKind, number> = { infection: 1, combat: 0.74, stalker: 0.95, whip: 0.88, ranged: 1, carrier: 1, pure: 0.86 };
 const blueprintCache = new Map<string, Blueprint>();
 
-function blueprint(kind: ParasiteKind, preset: GpuPreset, variant: number): Blueprint {
+function blueprint(kind: InfectedKind, preset: GpuPreset, variant: number): Blueprint {
   const key = `${kind}:${preset}:${variant}`;
   let bp = blueprintCache.get(key);
   if (!bp) {
@@ -852,7 +851,7 @@ function blueprint(kind: ParasiteKind, preset: GpuPreset, variant: number): Blue
 }
 
 /** Triangles a form draws at a preset (dev gallery / budget checks). */
-export function parasiteTriangles(kind: ParasiteKind, preset: GpuPreset = gpuPreset()): number {
+export function parasiteTriangles(kind: InfectedKind, preset: GpuPreset = gpuPreset()): number {
   return blueprint(kind, preset, 0).triangles;
 }
 
@@ -868,7 +867,7 @@ let instanceSeed = 1;
 
 /** A living parasite: `update(dt)` animates it; the hooks below drive gameplay poses. */
 export class ParasiteBody extends THREE.Group {
-  readonly kind: ParasiteKind;
+  readonly kind: InfectedKind;
   /** Everything visible hangs off the rig, so idle motion never fights View3D's transform. */
   private readonly rig = new THREE.Group();
   private readonly state: SoftState;
@@ -882,7 +881,7 @@ export class ParasiteBody extends THREE.Group {
   private deadTarget = 0;
   private flicker = 0;
 
-  constructor(kind: ParasiteKind, radius: number, height: number) {
+  constructor(kind: InfectedKind, radius: number, height: number) {
     super();
     this.kind = kind;
     this.name = `flood-${kind}`;
@@ -1102,6 +1101,6 @@ export class ParasiteBody extends THREE.Group {
   }
 }
 
-export function makeParasiteBody(kind: ParasiteKind, radius: number, height: number): ParasiteBody {
+export function makeParasiteBody(kind: InfectedKind, radius: number, height: number): ParasiteBody {
   return new ParasiteBody(kind, radius, height);
 }

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { glowTexture, surfaceTexture } from "./textures";
+import { glowTexture } from "./textures";
 import type { InfectedKind, ItemKind, WeaponId } from "./types";
 import { makeParasiteBody } from "./floodmodels";
 import { combatFormReady, makeCombatBody } from "./combatform";
@@ -361,33 +361,6 @@ export function makeCharacterBody(
   return group;
 }
 
-function floodMat(color: number, rough = 0.78, metal = 0.05): THREE.MeshStandardMaterial {
-  const map = surfaceTexture("flesh");
-  return new THREE.MeshStandardMaterial({
-    color,
-    roughness: rough,
-    metalness: metal,
-    map,
-    bumpMap: map,
-    bumpScale: 2.5,
-  });
-}
-
-/** Helix infantry in angular armour with a luminous visor. */
-export function makeRaiderBody(radius: number, height: number): THREE.Group {
-  const group = makeCharacterBody(radius, height, "#663c8d");
-  const plate = floodMat(0x432c64, 0.45, 0.6);
-  const visor = new THREE.MeshStandardMaterial({ color: 0xffd29a, emissive: 0xff922e, emissiveIntensity: 1.6 });
-  for (const side of [-1, 1]) {
-    const pauldron = box(8, 9, 12, plate, side * 13, height * 0.69, 1);
-    pauldron.rotation.z = side * 0.32;
-    group.add(pauldron);
-  }
-  group.add(box(14, 10, 13, plate, 0, height * 0.86, 1));
-  group.add(box(10, 2.4, 2, visor, 0, height * 0.87, 8));
-  return group;
-}
-
 /**
  * Flood forms. A model pack (modelpack.ts) comes first. Otherwise the combat form is the sculpted mesh (combatform.ts); the rest are built in
  * floodmodels.ts, whose groups also expose update(dt), setDead, swell, charge, lash and detach.
@@ -398,7 +371,6 @@ export function makeFloodBody(
   radius: number,
   height: number,
 ): THREE.Group {
-  if (kind === "raider") return makeRaiderBody(radius, height);
   const packed = makePackBody(kind, radius, height);
   if (packed) return packed;
   if (kind === "combat" && combatFormReady()) return makeCombatBody(radius, height);

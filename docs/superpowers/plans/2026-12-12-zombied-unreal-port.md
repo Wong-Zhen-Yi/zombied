@@ -59,7 +59,7 @@ Jump apex check: 290² / (2·820) ≈ 51 u, matching the "a jump reaches ~51" co
 | --- | --- |
 | `game.ts` (loop, phases, win/lose) | `AZGameMode` + `AZGameState` (phase: title / playing / paused / won / lost) |
 | `types.ts` `Survivor` | `AZSurvivorCharacter` + components: `UZHealthComponent` (hp, shield, temp hp, incap, bleed, infection), `UZLoadoutComponent`, `UZReviveComponent` |
-| `types.ts` `Infected` | `AZFloodCharacter` + `UZFloodFormData` data asset per kind (infection, combat, carrier, stalker, whip, ranged, pure, raider) |
+| `types.ts` `Infected` | `AZFloodCharacter` + `UZFloodFormData` data asset per kind (infection, combat, carrier, stalker, whip, ranged, pure) |
 | `world.ts` collision / grounding | `UCharacterMovementComponent` tuned to the table above; nothing custom |
 | `world.ts` waypoint nav | Recast NavMesh + `ANavLinkProxy` for jumps, ledge scrambles and the broken-span leap |
 | `map.ts` | Level built by an editor script from exported JSON (Task 2), then a hand greybox pass |
@@ -72,7 +72,7 @@ Jump apex check: 290² / (2·820) ≈ 51 u, matching the "a jump reaches ~51" co
 | `ai.ts` (bots) | `AZBotController` + StateTree (follow, fight, revive, heal, loot, throw) |
 | `autopilot.ts` | `UZAutopilotComponent` on the **player** controller that feeds the same input path as a human, so the first-person camera stays put. Reuses bot StateTree tasks |
 | `director.ts` | `UZDirectorSubsystem` (`UWorldSubsystem`), near line-for-line port |
-| `hostiles.ts` | Armed Flood, gun scavenging, corpses / reanimation (ragdoll → get-up montage), raiders |
+| `hostiles.ts` | Armed Flood, gun scavenging, corpses / reanimation (ragdoll → get-up montage) |
 | `entities.ts` | Spawn helpers on the Director subsystem |
 | `view3d.ts`, `shapes.ts` | Character / weapon Blueprints with placeholder meshes; first-person arms + viewmodel using UE's first-person rendering (separate FOV / no wall clipping) |
 | `floodmodels.ts`, `combatform.ts` / `combatsculpt.ts` | Imported GLB meshes from the export bridge (Task 1) |
@@ -177,13 +177,12 @@ Most of the content is generated in code (canvas textures, Web Audio), so the ex
 - [ ] Drop-in ambushes from highway / mezzanine `highSpawns`
 - [ ] Armed Flood: spawn with guns, loose aim, scavenge dropped guns, drop gun + remaining rounds on death
 - [ ] Corpses: ragdoll, twitch, reanimation unless killed by headshot / explosive / fire / melee finisher; one raise per body
-- [ ] Pods seek fallen survivors and raiders → new combat forms
-- [ ] Helix raiders: squad spawn, fight both factions, drop Arc Carbines
+- [ ] Pods seek fallen survivors → new combat forms
 - **Check:** each form fights a bot squad in the test map; no stuck forms over a 10-minute soak
 
 ### Task 6: Director, bots and autopilot (L)
 
-- [ ] `UZDirectorSubsystem`: calm / build / peak / relax, intensity from damage and kills, waves, specials cooldown, raider squads (lowering Flood pressure), Pure form, finale. Port timers from `director.json`
+- [ ] `UZDirectorSubsystem`: calm / build / peak / relax, intensity from damage and kills, waves, specials cooldown, Pure form, finale. Port timers from `director.json`
 - [ ] Opening Flood mix from `Game.start()`
 - [ ] Bots: follow leader, hold, fight, revive, free pinned teammates, heal, pick guns (`wantedGun`), throw grenades (`botGrenade`), separation
 - [ ] Autopilot (`B` / pause menu): drives the player's pawn along `OUTSKIRTS_ROUTE` at a human-like turn rate; same behaviours as bots; toggling hands control back cleanly

@@ -45,8 +45,7 @@ Default URL: `http://127.0.0.1:5173` (`ZOMBIED_PORT` / `ZOMBIED_HOST` override).
 - **Height affects combat:** shoot from the balcony, duck behind low cover, and bounce grenades off ramps and decks. Cover reduces blast damage, and pickups and revives require reaching the right floor. Teammates and Flood use ramps and stairs. Combat forms, stalkers, and infection pods can scramble up ledges or leap the broken highway span, and Flood can drop into fights from the highway and hotel mezzanine.
 - 1 player + 3 AI survivors
 - **Armed Flood:** some combat forms spawn with guns. Unarmed forms can grab dropped weapons, and armed forms drop their guns with the rounds they have left. Their aim is loose, but they can pin you down at close and medium range.
-- **Reanimation:** a combat form dropped by body shots can twitch and get back up after a few seconds. Headshots, explosives, fire, and melee finishers keep it down. Destroy twitching bodies before they rise, and watch for infection pods crawling to fallen survivors and raiders to make new combat forms.
-- **Helix raiders:** the Director occasionally sends a small squad of purple-armoured raiders during the build phase. They fight both sides and drop **Arc Carbines**, fast-firing plasma weapons you and the bots can pick up. The Director reduces Flood pressure while a squad is active.
+- **Reanimation:** a combat form dropped by body shots can twitch and get back up after a few seconds. Headshots, explosives, fire, and melee finishers keep it down. Destroy twitching bodies before they rise, and watch for infection pods crawling to fallen survivors to make new combat forms.
 - Guns, melee lunge and shove, reload, friendly fire
 - Incap / bleed / revive, medkits, pills, ammo
 - **Halo 2 weapon sandbox:** pistol, magnum, SMG, pump shotgun, assault rifle, Battle Rifle (3-round burst, 2× zoom), Sniper Rifle (scoped, two zoom levels, wild from the hip) and an Energy Sword (lunges at anything within ~4 m in front of you; its battery drains 10% per swing).
@@ -75,7 +74,7 @@ Default bindings follow modern shooters (Call of Duty / Apex-style layouts).
 | Crouch | C (toggle) / Ctrl (hold) | B (toggle) |
 | Jump onto low cover or across gaps | Space | A |
 | Reload (both guns when dual-wielding) | R | X |
-| Use / pick up or swap a gun (including dropped Arc Carbines) / revive (hold) | E or F | X when a prompt is shown |
+| Use / pick up or swap a gun (including dropped guns) / revive (hold) | E or F | X when a prompt is shown |
 | Dual-wield a one-handed gun | Hold E or F on it | Hold X on it |
 | Fire left gun (dual-wielding) | RMB | LT |
 | Melee (lunge / shove / finish a nearby corpse) | V / mouse back button | R3 |
