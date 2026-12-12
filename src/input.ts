@@ -1,17 +1,79 @@
-/** Player look / control settings, kept in this browser's localStorage only. */
-export interface LookSettings {
+/**
+ * Action-based input with modern shooter defaults.
+ *
+ * Keyboard + mouse              Controller (standard / Xbox layout)
+ * WASD   move                   LS  move         L3  sprint (toggle)
+ * Mouse  look                   RS  look         R3  melee
+ * LMB    fire                   RT  fire         LT  aim down sights
+ * RMB    aim down sights        A   jump         B   crouch (toggle)
+ * Space  jump                   X   reload · hold/tap to use when prompted
+ * Shift  sprint (hold)          Y   next weapon
+ * C      crouch (toggle)        RB  lethal (pipe bomb)
+ * Ctrl   crouch (hold)          LB  tactical (molotov)
+ * R      reload                 D-pad ↑ medkit  ↓ pills  ← → weapon
+ * E / F  use · hold to revive   View  call for help
+ * V      melee (shove)          Start pause
+ * G      lethal (pipe bomb)
+ * Q      tactical (molotov)
+ * H / X  medkit / pills
+ * 1–4, wheel  weapons
+ * Z, MMB call for help
+ * Esc / P pause
+ */
+
+export type Action =
+  | "fire"
+  | "ads"
+  | "jump"
+  | "sprint"
+  | "crouchHold"
+  | "crouchToggle"
+  | "reload"
+  | "use"
+  /** Controller X: use when something is in reach, otherwise reload. */
+  | "useOrReload"
+  | "melee"
+  | "lethal"
+  | "tactical"
+  | "medkit"
+  | "pills"
+  | "callHelp"
+  | "weapon1"
+  | "weapon2"
+  | "weapon3"
+  | "weapon4"
+  | "nextWeapon"
+  | "prevWeapon"
+  | "pause"
+  | "moveF"
+  | "moveB"
+  | "moveL"
+  | "moveR";
+
+export type Device = "mouse" | "pad";
+
+/** Player control settings, kept in this browser's localStorage only. */
+export interface ControlSettings {
   /** Radians of turn per mouse pixel. */
   mouseSens: number;
   /** Max stick turn speed (radians / second). */
   stickSens: number;
+  /** Look speed multiplier while aiming down sights (both devices). */
+  adsMult: number;
   invertY: boolean;
+  /** Controller aim assist (slowdown over targets, snap on aim). */
+  aimAssist: boolean;
+  vibration: boolean;
 }
 
-const SETTINGS_KEY = "zombied.look";
-export const DEFAULT_LOOK: LookSettings = {
+const SETTINGS_KEY = "zombied.controls";
+export const DEFAULT_SETTINGS: ControlSettings = {
   mouseSens: 0.0015,
-  stickSens: 3.2,
+  stickSens: 3.4,
+  adsMult: 0.7,
   invertY: false,
+  aimAssist: true,
+  vibration: true,
 };
 
 /**
@@ -21,101 +83,154 @@ export const DEFAULT_LOOK: LookSettings = {
  */
 const MOUSE_SPIKE_PX = 180;
 
-const STICK_DEADZONE = 0.16;
-const TRIGGER_THRESHOLD = 0.35;
+const STICK_DEADZONE = 0.12;
+const STICK_OUTER = 0.95;
+const TRIGGER_THRESHOLD = 0.3;
+/** Extra turn speed when the look stick is held at its edge (modern "turn boost"). */
+const TURN_BOOST_MAX = 1.7;
+const TURN_BOOST_DELAY = 0.15;
+const TURN_BOOST_RAMP = 0.35;
 
-/** Standard-mapping gamepad buttons → keyboard codes the game already reads. */
-const PAD_BUTTON_KEYS: Record<number, string> = {
-  0: "Space", // A — jump / call help when pinned
-  1: "KeyF", // B — shove
-  2: "KeyR", // X — reload
-  3: "KeyE", // Y — use / hold to revive
-  6: "KeyF", // LT — shove
-  10: "ShiftLeft", // L3 — sprint
-  12: "KeyQ", // D-pad up — medkit
-  13: "KeyG", // D-pad down — pills
-  14: "KeyC", // D-pad left — pipe bomb
-  15: "KeyV", // D-pad right — molotov
+const KEY_BINDINGS: Record<string, Action> = {
+  KeyW: "moveF",
+  ArrowUp: "moveF",
+  KeyS: "moveB",
+  ArrowDown: "moveB",
+  KeyA: "moveL",
+  ArrowLeft: "moveL",
+  KeyD: "moveR",
+  ArrowRight: "moveR",
+  Space: "jump",
+  ShiftLeft: "sprint",
+  ShiftRight: "sprint",
+  KeyC: "crouchToggle",
+  ControlLeft: "crouchHold",
+  ControlRight: "crouchHold",
+  KeyR: "reload",
+  KeyE: "use",
+  KeyF: "use",
+  KeyV: "melee",
+  KeyG: "lethal",
+  KeyQ: "tactical",
+  KeyH: "medkit",
+  KeyX: "pills",
+  KeyZ: "callHelp",
+  KeyT: "callHelp",
+  Digit1: "weapon1",
+  Digit2: "weapon2",
+  Digit3: "weapon3",
+  Digit4: "weapon4",
+  KeyP: "pause",
+  Escape: "pause",
 };
-const PAD_FIRE = 7; // RT
-const PAD_PREV = 4; // LB
-const PAD_NEXT = 5; // RB
-const PAD_START = 9;
 
-function loadSettings(): LookSettings {
+const MOUSE_BINDINGS: Record<number, Action> = {
+  0: "fire",
+  1: "callHelp",
+  2: "ads",
+  3: "melee", // thumb back
+  4: "nextWeapon", // thumb forward
+};
+
+/** Standard Gamepad mapping indices. */
+const PAD_BINDINGS: Record<number, Action> = {
+  0: "jump", // A
+  1: "crouchToggle", // B
+  2: "useOrReload", // X
+  3: "nextWeapon", // Y
+  4: "tactical", // LB
+  5: "lethal", // RB
+  6: "ads", // LT
+  7: "fire", // RT
+  8: "callHelp", // View / Back
+  9: "pause", // Start / Menu
+  10: "sprint", // L3 (toggle handled in game)
+  11: "melee", // R3
+  12: "medkit", // D-pad up
+  13: "pills", // D-pad down
+  14: "prevWeapon", // D-pad left
+  15: "nextWeapon", // D-pad right
+};
+
+function loadSettings(): ControlSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (raw) return { ...DEFAULT_LOOK, ...(JSON.parse(raw) as Partial<LookSettings>) };
+    if (raw) return { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<ControlSettings>) };
   } catch {
     /* storage blocked or corrupt — use defaults */
   }
-  return { ...DEFAULT_LOOK };
+  return { ...DEFAULT_SETTINGS };
 }
 
-function applyDeadzone(x: number, y: number): { x: number; y: number } {
+/** Radial deadzone + outer threshold, then an exponential response curve. */
+function shapeStick(x: number, y: number, exponent: number): { x: number; y: number; mag: number } {
   const mag = Math.hypot(x, y);
-  if (mag < STICK_DEADZONE) return { x: 0, y: 0 };
-  // Rescale so motion starts at 0 just outside the deadzone, then square it
-  // for fine aim near the centre and full speed at the edge.
-  const scaled = Math.min(1, (mag - STICK_DEADZONE) / (1 - STICK_DEADZONE));
-  const curved = scaled * scaled;
-  return { x: (x / mag) * curved, y: (y / mag) * curved };
+  if (mag < STICK_DEADZONE) return { x: 0, y: 0, mag: 0 };
+  const scaled = Math.min(1, (mag - STICK_DEADZONE) / (STICK_OUTER - STICK_DEADZONE));
+  const curved = Math.pow(scaled, exponent);
+  return { x: (x / mag) * curved, y: (y / mag) * curved, mag: scaled };
 }
 
 export class Input {
-  /** Keyboard keys held. */
-  private kbKeys = new Set<string>();
-  /** Keys held via gamepad buttons. */
-  private padKeys = new Set<string>();
-  justPressed = new Set<string>();
-  justReleased = new Set<string>();
-  /** Look change this frame, radians (mouse + stick, settings applied). */
-  look = { yaw: 0, pitch: 0 };
+  /** Actions held per source (so keyboard and pad don't release each other). */
+  private kbHeld = new Set<Action>();
+  private mouseHeld = new Set<Action>();
+  private padHeld = new Set<Action>();
+  private pressedNow = new Set<Action>();
+  private releasedNow = new Set<Action>();
+
+  /** Mouse look this frame, radians (sensitivity applied, ADS scale not). */
+  mouseLook = { yaw: 0, pitch: 0 };
+  /** Stick look this frame, radians (sensitivity + boost applied, ADS scale not). */
+  stickLook = { yaw: 0, pitch: 0 };
   /** Analog move from the left stick (x = strafe right, y = forward). */
   move = { x: 0, y: 0 };
-  /** -1 / +1 weapon cycle requests this frame (wheel, LB/RB). */
-  weaponCycle = 0;
+  /** Net weapon cycle requests this frame from the mouse wheel. */
+  wheel = 0;
   pointerLocked = false;
-  /** True while a gamepad is connected and was used recently. */
-  gamepadActive = false;
-  settings: LookSettings = loadSettings();
-  mouse = { down: false, justPressed: false };
-  private padFireHeld = false;
-  private padFirePressed = false;
-  private padPrevButtons: boolean[] = [];
-  /** Called on gamepad Start/A when no game is running (menus). */
+  gamepadConnected = false;
+  /** Device the player last used — drives prompts and aim assist. */
+  lastDevice: Device = "mouse";
+  settings: ControlSettings = loadSettings();
+
+  /** Called on Start / A while in menus. */
   onMenuButton: (() => void) | null = null;
+  /** Called when pointer lock is lost (Esc) — game pauses. */
+  onLockLost: (() => void) | null = null;
 
   private canvas: HTMLCanvasElement;
+  private padPrev: boolean[] = [];
+  private boostTime = 0;
+  private pad: Gamepad | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
 
     window.addEventListener("keydown", (e) => {
-      if (
-        ["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(
-          e.code,
-        )
-      ) {
+      const action = KEY_BINDINGS[e.code];
+      if (e.code === "Space" || e.code.startsWith("Arrow") || e.code.startsWith("Control")) {
         e.preventDefault();
       }
-      if (!this.down(e.code)) this.justPressed.add(e.code);
-      this.kbKeys.add(e.code);
+      this.lastDevice = "mouse";
+      if (!action || e.repeat) return;
+      this.press(this.kbHeld, action);
     });
     window.addEventListener("keyup", (e) => {
-      this.kbKeys.delete(e.code);
-      this.justReleased.add(e.code);
+      const action = KEY_BINDINGS[e.code];
+      if (action) this.release(this.kbHeld, action);
     });
     // Losing focus (alt-tab, remote window) never delivers keyup: clear held
     // input so you don't keep running or firing.
     window.addEventListener("blur", () => {
-      this.kbKeys.clear();
-      this.mouse.down = false;
+      this.kbHeld.clear();
+      this.mouseHeld.clear();
     });
 
     document.addEventListener("pointerlockchange", () => {
+      const was = this.pointerLocked;
       this.pointerLocked = document.pointerLockElement === this.canvas;
-      if (!this.pointerLocked) this.mouse.down = false;
+      if (!this.pointerLocked) this.mouseHeld.clear();
+      if (was && !this.pointerLocked && this.onLockLost) this.onLockLost();
     });
 
     document.addEventListener("mousemove", (e) => {
@@ -123,34 +238,72 @@ export class Input {
       const dx = e.movementX;
       const dy = e.movementY;
       if (Math.abs(dx) > MOUSE_SPIKE_PX || Math.abs(dy) > MOUSE_SPIKE_PX) return;
+      if (dx !== 0 || dy !== 0) this.lastDevice = "mouse";
       const s = this.settings;
-      this.look.yaw -= dx * s.mouseSens;
-      this.look.pitch -= dy * s.mouseSens * (s.invertY ? -1 : 1);
+      this.mouseLook.yaw -= dx * s.mouseSens;
+      this.mouseLook.pitch -= dy * s.mouseSens * (s.invertY ? -1 : 1);
     });
 
     canvas.addEventListener("mousedown", (e) => {
-      if (e.button !== 0) return;
+      this.lastDevice = "mouse";
       if (!this.pointerLocked) {
         // First click only captures the mouse; don't also fire.
-        this.requestLock();
+        if (e.button === 0) this.requestLock();
         return;
       }
-      this.mouse.down = true;
-      this.mouse.justPressed = true;
+      const action = MOUSE_BINDINGS[e.button];
+      if (action) {
+        e.preventDefault();
+        this.press(this.mouseHeld, action);
+      }
     });
     window.addEventListener("mouseup", (e) => {
-      if (e.button === 0) this.mouse.down = false;
+      // Thumb buttons are bound in-game; stop them navigating back/forward
+      if (this.pointerLocked && (e.button === 3 || e.button === 4)) e.preventDefault();
+      const action = MOUSE_BINDINGS[e.button];
+      if (action) this.release(this.mouseHeld, action);
     });
     canvas.addEventListener(
       "wheel",
       (e) => {
         if (!this.pointerLocked) return;
         e.preventDefault();
-        if (e.deltaY !== 0) this.weaponCycle += e.deltaY > 0 ? 1 : -1;
+        if (e.deltaY !== 0) this.wheel += e.deltaY > 0 ? 1 : -1;
       },
       { passive: false },
     );
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    window.addEventListener("gamepadconnected", () => {
+      this.gamepadConnected = true;
+      this.lastDevice = "pad";
+    });
+  }
+
+  private press(set: Set<Action>, a: Action): void {
+    if (!this.held(a)) this.pressedNow.add(a);
+    set.add(a);
+  }
+
+  private release(set: Set<Action>, a: Action): void {
+    set.delete(a);
+    if (!this.held(a)) this.releasedNow.add(a);
+  }
+
+  /** Swallow this frame's press (e.g. the Start that began a game). */
+  consume(a: Action): void {
+    this.pressedNow.delete(a);
+  }
+
+  held(a: Action): boolean {
+    return this.kbHeld.has(a) || this.mouseHeld.has(a) || this.padHeld.has(a);
+  }
+
+  pressed(a: Action): boolean {
+    return this.pressedNow.has(a);
+  }
+
+  released(a: Action): boolean {
+    return this.releasedNow.has(a);
   }
 
   saveSettings(): void {
@@ -188,98 +341,88 @@ export class Input {
     if (this.pointerLocked) document.exitPointerLock();
   }
 
+  /** Can the player act right now (mouse captured, or on a controller)? */
+  get controlling(): boolean {
+    return this.pointerLocked || (this.gamepadConnected && this.lastDevice === "pad");
+  }
+
   /** Read the gamepad once per frame, before game logic. */
   poll(dt: number): void {
     this.move.x = 0;
     this.move.y = 0;
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     const pad = Array.from(pads).find((p) => p && p.connected) ?? null;
+    this.pad = pad;
+    this.gamepadConnected = !!pad;
     if (!pad) {
-      this.gamepadActive = false;
-      this.releasePad();
+      for (const a of this.padHeld) this.release(this.padHeld, a);
+      this.padPrev = [];
       return;
     }
 
     const btn = (i: number) => {
       const b = pad.buttons[i];
       if (!b) return false;
-      return i === 6 || i === PAD_FIRE ? b.value > TRIGGER_THRESHOLD : b.pressed;
+      return i === 6 || i === 7 ? b.value > TRIGGER_THRESHOLD : b.pressed;
     };
-    const edge = (i: number) => btn(i) && !this.padPrevButtons[i];
 
-    const ls = applyDeadzone(pad.axes[0] ?? 0, pad.axes[1] ?? 0);
-    const rs = applyDeadzone(pad.axes[2] ?? 0, pad.axes[3] ?? 0);
-    const anyInput =
-      ls.x !== 0 || ls.y !== 0 || rs.x !== 0 || rs.y !== 0 ||
-      pad.buttons.some((_, i) => btn(i));
-    if (anyInput) this.gamepadActive = true;
+    const ls = shapeStick(pad.axes[0] ?? 0, pad.axes[1] ?? 0, 1.4);
+    const rs = shapeStick(pad.axes[2] ?? 0, pad.axes[3] ?? 0, 2.2);
+    const now = pad.buttons.map((_, i) => btn(i));
+    if (ls.mag > 0 || rs.mag > 0 || now.some(Boolean)) this.lastDevice = "pad";
 
     this.move.x = ls.x;
     this.move.y = -ls.y;
 
+    // Turn boost: holding the look stick at its edge ramps horizontal speed up
+    if (rs.mag > 0.97 && Math.abs(rs.x) > 0.7) this.boostTime += dt;
+    else this.boostTime = 0;
+    const boostT = Math.min(1, Math.max(0, this.boostTime - TURN_BOOST_DELAY) / TURN_BOOST_RAMP);
+    const boost = 1 + (TURN_BOOST_MAX - 1) * boostT;
+
     const s = this.settings;
-    this.look.yaw -= rs.x * s.stickSens * dt;
-    this.look.pitch -= rs.y * s.stickSens * 0.7 * dt * (s.invertY ? -1 : 1);
+    this.stickLook.yaw -= rs.x * s.stickSens * boost * dt;
+    this.stickLook.pitch -= rs.y * s.stickSens * 0.72 * dt * (s.invertY ? -1 : 1);
 
-    // Buttons mapped onto keyboard codes
-    const nowKeys = new Set<string>();
-    for (const [i, code] of Object.entries(PAD_BUTTON_KEYS)) {
-      if (btn(Number(i))) nowKeys.add(code);
+    for (const [i, action] of Object.entries(PAD_BINDINGS)) {
+      const idx = Number(i);
+      const down = now[idx] ?? false;
+      const was = this.padPrev[idx] ?? false;
+      if (down && !was) this.press(this.padHeld, action);
+      else if (!down && was) {
+        // Another button may share the action (Y and D-pad right)
+        const stillHeld = Object.entries(PAD_BINDINGS).some(
+          ([j, a]) => a === action && Number(j) !== idx && now[Number(j)],
+        );
+        if (!stillHeld) this.release(this.padHeld, action);
+      }
     }
-    for (const code of nowKeys) {
-      if (!this.down(code)) this.justPressed.add(code);
+    if (((now[9] && !this.padPrev[9]) || (now[0] && !this.padPrev[0])) && this.onMenuButton) {
+      this.onMenuButton();
     }
-    for (const code of this.padKeys) {
-      if (!nowKeys.has(code) && !this.kbKeys.has(code)) this.justReleased.add(code);
-    }
-    this.padKeys = nowKeys;
-
-    const fire = btn(PAD_FIRE);
-    this.padFirePressed = fire && !this.padFireHeld;
-    this.padFireHeld = fire;
-
-    if (edge(PAD_PREV)) this.weaponCycle -= 1;
-    if (edge(PAD_NEXT)) this.weaponCycle += 1;
-    if ((edge(PAD_START) || edge(0)) && this.onMenuButton) this.onMenuButton();
-
-    this.padPrevButtons = pad.buttons.map((_, i) => btn(i));
+    this.padPrev = now;
   }
 
-  private releasePad(): void {
-    this.padKeys.clear();
-    this.padFireHeld = false;
-    this.padFirePressed = false;
-    this.padPrevButtons = [];
-  }
-
-  /** Can the player shoot / look right now (mouse captured or pad in use)? */
-  get controlling(): boolean {
-    return this.pointerLocked || this.gamepadActive;
-  }
-
-  fireHeld(): boolean {
-    return (this.mouse.down && this.pointerLocked) || this.padFireHeld;
-  }
-
-  firePressed(): boolean {
-    return (this.mouse.justPressed && this.pointerLocked) || this.padFirePressed;
+  /** Controller rumble (no-op if unsupported or disabled). */
+  rumble(strong: number, weak: number, ms: number): void {
+    if (!this.settings.vibration || !this.pad || this.lastDevice !== "pad") return;
+    const act = (this.pad as Gamepad & {
+      vibrationActuator?: { playEffect?: (type: string, p: object) => Promise<unknown> };
+    }).vibrationActuator;
+    act?.playEffect?.("dual-rumble", {
+      duration: ms,
+      strongMagnitude: Math.min(1, strong),
+      weakMagnitude: Math.min(1, weak),
+    })?.catch(() => {});
   }
 
   endFrame(): void {
-    this.justPressed.clear();
-    this.justReleased.clear();
-    this.mouse.justPressed = false;
-    this.padFirePressed = false;
-    this.look.yaw = 0;
-    this.look.pitch = 0;
-    this.weaponCycle = 0;
-  }
-
-  down(code: string): boolean {
-    return this.kbKeys.has(code) || this.padKeys.has(code);
-  }
-
-  pressed(code: string): boolean {
-    return this.justPressed.has(code);
+    this.pressedNow.clear();
+    this.releasedNow.clear();
+    this.mouseLook.yaw = 0;
+    this.mouseLook.pitch = 0;
+    this.stickLook.yaw = 0;
+    this.stickLook.pitch = 0;
+    this.wheel = 0;
   }
 }

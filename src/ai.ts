@@ -122,8 +122,14 @@ export function updateInfectedAi(
         releasePin(inf, survivors);
         continue;
       }
-      inf.pos.x = victim.pos.x;
-      inf.pos.y = victim.pos.y - 6;
+      if (victim.isPlayer && inf.kind === "infection") {
+        // Latch in front of the player's view so you can look down and see it
+        inf.pos.x = victim.pos.x - Math.sin(victim.facing) * 12;
+        inf.pos.y = victim.pos.y - Math.cos(victim.facing) * 12;
+      } else {
+        inf.pos.x = victim.pos.x;
+        inf.pos.y = victim.pos.y - 6;
+      }
       if (inf.attackCooldown <= 0) {
         if (inf.kind === "infection") {
           addInfection(victim, 14, fx);

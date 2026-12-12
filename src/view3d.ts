@@ -22,6 +22,8 @@ import type {
 } from "./types";
 
 export const EYE_HEIGHT = 56;
+const HIP_FOV = 82;
+const ADS_FOV = 56;
 export const WALL_HEIGHT = 130;
 export const BRIDGE_DECK_Y = 110;
 export const BRIDGE_THICK = 32;
@@ -468,10 +470,15 @@ export class View3D {
           ? 18
           : local.state === "dead"
             ? 12
-            : EYE_HEIGHT + local.height;
+            : EYE_HEIGHT - local.crouch * 20 + local.height;
       this.camera.position.set(local.pos.x, eye, local.pos.y);
       const euler = new THREE.Euler(this.pitch, this.yaw, 0, "YXZ");
       this.camera.quaternion.setFromEuler(euler);
+      const fov = HIP_FOV + (ADS_FOV - HIP_FOV) * (local.state === "alive" ? local.ads : 0);
+      if (Math.abs(this.camera.fov - fov) > 0.01) {
+        this.camera.fov = fov;
+        this.camera.updateProjectionMatrix();
+      }
 
       // Walk bob follows how far the player actually moved this frame
       const moved = Math.hypot(local.pos.x - this.lastEye.x, local.pos.y - this.lastEye.y);
@@ -542,10 +549,13 @@ export class View3D {
     const swayY =
       -Math.abs(Math.sin(this.bob)) * 0.8 * this.bobAmount +
       Math.sin(this.lastFrame / 700) * 0.15;
+    // Aiming brings the gun to the centre line and up toward the eye
+    const ads = local.ads;
+    const hipSway = 1 - ads * 0.85;
     this.viewmodel.position.set(
-      this.viewmodelBasePos.x + meleeKick * 4 + swayX,
-      this.viewmodelBasePos.y - reloadDip + meleeKick * 6 + swayY,
-      this.viewmodelBasePos.z + kick - meleeKick * 10,
+      this.viewmodelBasePos.x * (1 - ads) + meleeKick * 4 + swayX * hipSway,
+      this.viewmodelBasePos.y + (-6 - this.viewmodelBasePos.y) * ads * 0.55 - reloadDip + meleeKick * 6 + swayY * hipSway,
+      this.viewmodelBasePos.z + kick * (1 - ads * 0.5) - meleeKick * 10 + ads * 4,
     );
     this.viewmodel.rotation.set(
       this.viewmodelBaseRot.x + (reloadDip ? 0.35 : 0) - kick * 0.025 - meleeKick * 0.4,

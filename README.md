@@ -47,39 +47,36 @@ Default URL: `http://127.0.0.1:5173` (`ZOMBIED_PORT` / `ZOMBIED_HOST` override).
 
 ## Controls
 
-| Input | Action |
-| --- | --- |
-| WASD | Move |
-| Mouse | Look (pointer lock) |
-| LMB | Shoot |
-| R | Reload |
-| F | Shove |
-| E | Use / revive / pickup |
-| 1–4 | Pistol / SMG / Shotgun / Rifle |
-| Q / G | Medkit / Pills |
-| C / V | Pipe / Molotov |
-| Space | Call bots for help |
-| Esc | Release mouse |
-| Mouse wheel | Next / previous weapon |
+Default bindings follow modern shooters (Call of Duty / Apex-style layouts).
+
+| Action | Keyboard & mouse | Controller |
+| --- | --- | --- |
+| Move | WASD | Left stick |
+| Look | Mouse | Right stick |
+| Fire | LMB | RT |
+| Aim down sights | RMB (hold) | LT (hold) |
+| Sprint | Shift (hold) | L3 (click to toggle) |
+| Crouch | C (toggle) / Ctrl (hold) | B (toggle) |
+| Jump | Space | A |
+| Reload | R | X |
+| Use / pick up / revive (hold) | E or F | X when a prompt is shown |
+| Melee (shove) | V / mouse back button | R3 |
+| Next / previous weapon | Wheel, 1–4 | Y, D-pad ← → |
+| Pipe bomb (lethal) | G | RB |
+| Molotov (tactical) | Q | LB |
+| Medkit / pills | H / X | D-pad ↑ / ↓ |
+| Call for help | Z, T or middle mouse | View |
+| Pause | Esc / P | Start |
+
+- **Aiming** zooms in, slows your look and movement, and tightens your spread. Crouching also tightens spread and lowers your view.
+- **Sprinting** stops you shooting. Firing, aiming, meleeing or reloading ends the sprint, and there's a short delay before the first shot.
+- **Controller extras:** stick deadzone and response curve, turn boost when the right stick is held at its edge, aim assist (slowdown over targets plus a snap when you pull LT), and rumble on firing and taking damage.
+- **Settings:** mouse sensitivity, stick look speed, ADS sensitivity, invert Y, aim assist and vibration are on the title and pause screens, saved in this browser's local storage.
+- **Mouse spikes:** single mouse jumps over 180 px are ignored. Remote-desktop links can report those when the cursor re-centres, which shows up as the camera spinning.
+
+If an infection spore latches onto you, look down and shoot it or melee it to kill it. Larger Flood pins still need a teammate.
 
 Each gun keeps its own magazine and reserve; the pistol has unlimited reserve. Ammo piles refill every gun you carry.
-
-Mouse sensitivity, stick look speed and invert Y are on the title screen (saved in this browser's local storage). Single mouse jumps over 180 px are ignored. Remote-desktop links can report those when the cursor re-centres, which shows up as the camera spinning.
-
-### Controller (standard gamepad layout)
-
-| Input | Action |
-| --- | --- |
-| Left stick / L3 | Move / sprint |
-| Right stick | Look |
-| RT | Shoot |
-| LT or B | Shove |
-| X | Reload |
-| Y | Use / revive (hold) |
-| A | Jump / call help |
-| LB / RB | Previous / next weapon |
-| D-pad ↑ ↓ ← → | Medkit / pills / pipe / molotov |
-| Start or A | Start / play again |
 
 ## Specs
 

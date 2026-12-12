@@ -58,35 +58,60 @@ export function bindHud(game: Game): void {
   const hitMarker = document.getElementById("hit-marker")!;
   const clickLock = document.getElementById("click-lock")!;
 
-  // Look settings (title screen); saved to this browser only
+  // Control settings (title + pause); saved to this browser only
+  const settingsEl = document.getElementById("settings")!;
+  const settingsHome = document.getElementById("settings-home")!;
+  const settingsPause = document.getElementById("settings-pause")!;
+  const pauseScreen = document.getElementById("pause-screen")!;
+  const resumeBtn = document.getElementById("resume-btn")!;
+  const quitBtn = document.getElementById("quit-btn")!;
   const sensInput = document.getElementById("sens") as HTMLInputElement;
   const sensVal = document.getElementById("sens-val")!;
   const stickInput = document.getElementById("stick-sens") as HTMLInputElement;
   const stickVal = document.getElementById("stick-sens-val")!;
+  const adsInput = document.getElementById("ads-mult") as HTMLInputElement;
+  const adsVal = document.getElementById("ads-mult-val")!;
   const invertInput = document.getElementById("invert-y") as HTMLInputElement;
-  const syncSettings = () => {
-    const st = game.input.settings;
-    // Slider 1–100 maps to 0.0002–0.006 rad/px; 25 ≈ default 0.0015
-    sensInput.value = String(Math.round(((st.mouseSens - 0.0002) / 0.0058) * 99 + 1));
-    sensVal.textContent = sensInput.value;
-    stickInput.value = String(st.stickSens.toFixed(1));
-    stickVal.textContent = st.stickSens.toFixed(1);
-    invertInput.checked = st.invertY;
-  };
-  syncSettings();
+  const assistInput = document.getElementById("aim-assist") as HTMLInputElement;
+  const vibInput = document.getElementById("vibration") as HTMLInputElement;
+  const st = game.input.settings;
+  // Slider 1–100 maps to 0.0002–0.006 rad/px; 25 ≈ default 0.0015
+  sensInput.value = String(Math.round(((st.mouseSens - 0.0002) / 0.0058) * 99 + 1));
+  sensVal.textContent = sensInput.value;
+  stickInput.value = st.stickSens.toFixed(1);
+  stickVal.textContent = st.stickSens.toFixed(1);
+  adsInput.value = st.adsMult.toFixed(2);
+  adsVal.textContent = st.adsMult.toFixed(2);
+  invertInput.checked = st.invertY;
+  assistInput.checked = st.aimAssist;
+  vibInput.checked = st.vibration;
+  const save = () => game.input.saveSettings();
   sensInput.addEventListener("input", () => {
-    game.input.settings.mouseSens = 0.0002 + ((Number(sensInput.value) - 1) / 99) * 0.0058;
+    st.mouseSens = 0.0002 + ((Number(sensInput.value) - 1) / 99) * 0.0058;
     sensVal.textContent = sensInput.value;
-    game.input.saveSettings();
+    save();
   });
   stickInput.addEventListener("input", () => {
-    game.input.settings.stickSens = Number(stickInput.value);
-    stickVal.textContent = Number(stickInput.value).toFixed(1);
-    game.input.saveSettings();
+    st.stickSens = Number(stickInput.value);
+    stickVal.textContent = st.stickSens.toFixed(1);
+    save();
+  });
+  adsInput.addEventListener("input", () => {
+    st.adsMult = Number(adsInput.value);
+    adsVal.textContent = st.adsMult.toFixed(2);
+    save();
   });
   invertInput.addEventListener("change", () => {
-    game.input.settings.invertY = invertInput.checked;
-    game.input.saveSettings();
+    st.invertY = invertInput.checked;
+    save();
+  });
+  assistInput.addEventListener("change", () => {
+    st.aimAssist = assistInput.checked;
+    save();
+  });
+  vibInput.addEventListener("change", () => {
+    st.vibration = vibInput.checked;
+    save();
   });
 
   // Controller Start / A on menus presses the visible button
@@ -95,6 +120,18 @@ export function bindHud(game: Game): void {
     if (phase === "title") startBtn.click();
     else if (phase === "won" || phase === "lost") restartBtn.click();
   };
+  // Esc releases the mouse → pause (on a controller there's nothing to release)
+  game.input.onLockLost = () => {
+    if (game.input.lastDevice === "mouse") game.pause();
+  };
+  resumeBtn.addEventListener("click", () => {
+    sfx.uiClick();
+    game.resume();
+  });
+  quitBtn.addEventListener("click", () => {
+    sfx.uiClick();
+    game.start();
+  });
 
   startBtn.addEventListener("click", () => {
     sfx.unlock();
@@ -120,7 +157,17 @@ export function bindHud(game: Game): void {
   function tick(): void {
     const data = game.getHud();
 
-    if (data.phase === "title") {
+    // Settings live in whichever menu is showing
+    const home = data.phase === "paused" ? settingsPause : settingsHome;
+    if (settingsEl.parentElement !== home) home.appendChild(settingsEl);
+    pauseScreen.classList.toggle("hidden", data.phase !== "paused");
+    crosshair.classList.toggle("ads", (data.ads ?? 0) > 0.5);
+
+    if (data.phase === "paused") {
+      titleScreen.classList.add("hidden");
+      endScreen.classList.add("hidden");
+      clickLock.classList.add("hidden");
+    } else if (data.phase === "title") {
       hud.classList.add("hidden");
       titleScreen.classList.remove("hidden");
       endScreen.classList.add("hidden");
@@ -192,6 +239,7 @@ export function bindHud(game: Game): void {
           return `<div class="wslot${active}"><span class="key">${i + 1}</span>${WEAPON_SHORT[id]}</div>`;
         })
         .join("");
+      const pad = data.device === "pad";
       const item = (key: string, qty: number, lbl: string) =>
         `<div class="item${qty <= 0 ? " empty" : ""}"><span class="key">${key}</span><span class="qty">${qty}</span><span class="lbl">${lbl}</span></div>`;
 
@@ -206,10 +254,10 @@ export function bindHud(game: Game): void {
         </div>
         <div class="weapon-strip">${strip}</div>
         <div class="items">
-          ${item("Q", p.medkits, "Kit")}
-          ${item("G", p.pills, "Pills")}
-          ${item("C", p.pipes, "Pipe")}
-          ${item("V", p.molotovs, "Molly")}
+          ${item(pad ? "↑" : "H", p.medkits, "Kit")}
+          ${item(pad ? "↓" : "X", p.pills, "Pills")}
+          ${item(pad ? "RB" : "G", p.pipes, "Pipe")}
+          ${item(pad ? "LB" : "Q", p.molotovs, "Molly")}
         </div>
       `;
 
@@ -239,7 +287,12 @@ export function bindHud(game: Game): void {
     hitMarker.classList.toggle("show", (data.hitMarker ?? 0) > 0);
 
     if (data.prompt) {
-      const escaped = escapeHtml(data.prompt);
+      // Show the controller button when playing on a pad
+      const text =
+        data.device === "pad"
+          ? data.prompt.replace(/^(Hold|Press) E\b/, "$1 X")
+          : data.prompt;
+      const escaped = escapeHtml(text);
       promptEl.innerHTML = escaped.replace(
         /^(Hold|Press)\s+([A-Z0-9]+)\s*[—\-:]?\s*/i,
         (_m, verb: string, key: string) => `${verb} <kbd>${key}</kbd> `,
