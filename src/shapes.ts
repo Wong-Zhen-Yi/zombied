@@ -102,6 +102,16 @@ export function makeViewmodel(weapon: WeaponId, hands = true): THREE.Group {
   }
 
   switch (weapon) {
+    case "arc": {
+      const shell = gunMat(0x523970);
+      const coil = new THREE.MeshStandardMaterial({ color: 0x96eeff, emissive: 0x39cdff, emissiveIntensity: 2 });
+      g.add(box(6, 6, 22, shell, 0, 0, 2));
+      g.add(box(4, 8, 4, dark, 0, -5, -3));
+      g.add(cyl(1.8, 3.3, 16, shell, 0, 0.5, 13, Math.PI / 2, 0, 0));
+      g.add(box(2.2, 1.8, 17, coil, 0, 3.3, 7));
+      g.add(cyl(1.4, 1.4, 5, coil, 0, 0.5, 22, Math.PI / 2, 0, 0));
+      break;
+    }
     case "pistol": {
       g.add(box(4.5, 5.5, 10, body, 0, 0, 0));
       g.add(box(3.2, 8, 3.5, dark, 0, -5.5, -2));
@@ -165,6 +175,31 @@ export function makeViewmodel(weapon: WeaponId, hands = true): THREE.Group {
       g.add(cyl(1.4, 1.4, 4, accent, 0, 4.5, 12, Math.PI / 2, 0, 0));
       break;
     }
+    case "sword": {
+      // Hilt gripped crosswise, two forked plasma blades running forward
+      const hilt = gunMat(0x5a6470, 0.4);
+      const blade = new THREE.MeshStandardMaterial({
+        color: 0xbfe8ff,
+        emissive: 0x58b8ff,
+        emissiveIntensity: 2.2,
+        roughness: 0.2,
+        transparent: true,
+        opacity: 0.92,
+      });
+      g.add(box(4, 8, 5, hilt, 0, -2, 0));
+      g.add(box(11, 3, 4, hilt, 0, 2.5, 1));
+      for (const side of [-1, 1]) {
+        const b = box(1.4, 2.6, 30, blade, side * 4, 2.5, 17);
+        b.rotation.y = -side * 0.09;
+        b.userData.noShadow = true;
+        g.add(b);
+        const tip = box(1, 1.8, 8, blade, side * 2.2, 2.5, 33);
+        tip.rotation.y = side * 0.2;
+        tip.userData.noShadow = true;
+        g.add(tip);
+      }
+      break;
+    }
     default: {
       g.add(cyl(1.4, 1.4, 22, accent, 0, 0, 6, Math.PI / 2, 0, 0));
       g.add(box(3.5, 3.5, 6, dark, 0, 0, -4));
@@ -193,12 +228,58 @@ export function makeWorldGun(weapon: WeaponId): THREE.Group {
   return vm;
 }
 
-/** Ground pickups as readable primitive shapes. */
-export function makePickupMesh(kind: ItemKind): THREE.Object3D {
+/** Left-hand copy of a one-handed gun for dual-wielding (mirrored to the left). */
+export function makeLeftViewmodel(weapon: WeaponId): THREE.Group {
+  const g = makeViewmodel(weapon);
+  g.name = `vm-left-${weapon}`;
+  g.scale.x = -1;
+  g.position.x = -g.position.x;
+  g.rotation.z = -g.rotation.z;
+  return g;
+}
+
+/** Ground pickups as readable primitive shapes. `gun` is the weapon for "weapon" pickups. */
+export function makePickupMesh(kind: ItemKind, gun?: WeaponId): THREE.Object3D {
   const group = new THREE.Group();
   group.name = `pickup-${kind}`;
 
   switch (kind) {
+    case "weapon": {
+      if (!gun) break;
+      const vm = makeViewmodel(gun, false);
+      vm.scale.setScalar(0.85);
+      // Lying on its side, a hand-width off the ground
+      vm.position.set(0, 5, 0);
+      vm.rotation.set(0, 0, Math.PI / 2);
+      group.add(vm);
+      break;
+    }
+    case "frag": {
+      const shell = gunMat(0x3e5a32, 0.6);
+      const band = gunMat(0x1c1e1c);
+      for (const x of [-5, 5]) {
+        group.add(cyl(3.6, 3.6, 7, shell, x, 4, 0));
+        group.add(cyl(3.8, 3.8, 1.4, band, x, 4, 0));
+        group.add(cyl(1.4, 1.4, 2.5, band, x, 8.5, 0));
+      }
+      break;
+    }
+    case "plasma": {
+      const core = new THREE.MeshStandardMaterial({
+        color: 0x9fd8ff,
+        emissive: 0x3a8cff,
+        emissiveIntensity: 1.6,
+        roughness: 0.25,
+      });
+      const shell = gunMat(0x6a5a9a, 0.4);
+      for (const x of [-5, 5]) {
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(3.6, 14, 10), core);
+        ball.position.set(x, 4, 0);
+        group.add(ball);
+        group.add(box(2.4, 2.4, 8, shell, x, 4, 0));
+      }
+      break;
+    }
     case "medkit": {
       const bag = gunMat(0x7dcea0);
       const cross = gunMat(0xf5f5f5);
@@ -244,7 +325,16 @@ export function makePickupMesh(kind: ItemKind): THREE.Object3D {
     new THREE.PlaneGeometry(44, 44),
     new THREE.MeshBasicMaterial({
       map: glowTexture(),
-      color: kind === "medkit" ? 0x60ff90 : kind === "pills" ? 0x60b0ff : 0xffc860,
+      color:
+        kind === "medkit"
+          ? 0x60ff90
+          : kind === "pills" || kind === "plasma"
+            ? 0x60b0ff
+            : kind === "weapon"
+              ? gun === "sword"
+                ? 0x58b8ff
+                : 0xd8e0e8
+              : 0xffc860,
       transparent: true,
       opacity: 0.55,
       blending: THREE.AdditiveBlending,
@@ -305,6 +395,21 @@ function floodMat(color: number, rough = 0.78, metal = 0.05): THREE.MeshStandard
     bumpMap: map,
     bumpScale: 2.5,
   });
+}
+
+/** Helix infantry in angular armour with a luminous visor. */
+export function makeRaiderBody(radius: number, height: number): THREE.Group {
+  const group = makeCharacterBody(radius, height, "#663c8d");
+  const plate = floodMat(0x432c64, 0.45, 0.6);
+  const visor = new THREE.MeshStandardMaterial({ color: 0xffd29a, emissive: 0xff922e, emissiveIntensity: 1.6 });
+  for (const side of [-1, 1]) {
+    const pauldron = box(8, 9, 12, plate, side * 13, height * 0.69, 1);
+    pauldron.rotation.z = side * 0.32;
+    group.add(pauldron);
+  }
+  group.add(box(14, 10, 13, plate, 0, height * 0.86, 1));
+  group.add(box(10, 2.4, 2, visor, 0, height * 0.87, 8));
+  return group;
 }
 
 /** Halo Flood forms from simple boxes/cylinders. */
@@ -424,12 +529,16 @@ export function makeFloodBody(
       group.add(box(radius * 1.35, torsoH, radius * 1.05, flesh, 0, legH + torsoH / 2, 0));
       leg(group, radius * 0.5, legH, radius * 0.55, flesh, -radius * 0.35);
       leg(group, radius * 0.5, legH, radius * 0.55, flesh, radius * 0.35);
-      group.add(
+      // Blade arm: View3D hides this group when it's shot off
+      const arm = new THREE.Group();
+      arm.name = "blade-arm";
+      arm.add(
         box(radius * 0.4, torsoH * 0.9, radius * 0.4, flesh, -radius * 0.95, legH + torsoH * 0.5, 0),
       );
-      group.add(
+      arm.add(
         box(radius * 0.35, radius * 0.3, radius * 1.1, bone, -radius * 0.95, legH + torsoH * 0.25, radius * 0.5),
       );
+      group.add(arm);
       group.add(
         cyl(2, 1, torsoH * 0.95, membrane, radius * 0.95, legH + torsoH * 0.55, 0, 0.25, 0, -0.2),
       );

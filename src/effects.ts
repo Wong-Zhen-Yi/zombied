@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { CombatFx } from "./combat";
+import { PLASMA_BLAST_COLOR, type CombatFx, type Impact } from "./combat";
 import { glowTexture, splatTexture } from "./textures";
 import type { BulletTrace, Decal } from "./types";
 
@@ -145,6 +145,7 @@ export class Effects {
   private blastLight = new THREE.PointLight(0xff8a30, 0, 520, 1);
   private flash: THREE.Sprite;
   private flashTime = 0;
+  private impactsSeen = new WeakSet<Impact>();
   private blastTime = 0;
   private from = new THREE.Vector3();
   private to = new THREE.Vector3();
@@ -183,6 +184,7 @@ export class Effects {
   update(fx: CombatFx, dt: number, eye: THREE.Vector3, muzzle: THREE.Vector3 | null): void {
     this.updateTracers(fx.traces, eye, muzzle);
     this.updateDecals(fx.decals, dt);
+    this.updateImpacts(fx.impacts);
 
     // Test before decrementing so a flash survives at least one slow frame
     this.flash.visible = this.flashTime > 0;
@@ -208,13 +210,14 @@ export class Effects {
       if (!mesh) {
         this.from.set(t.from.x, t.from.y, t.from.z);
         this.to.set(t.to.x, t.to.y, t.to.z);
+        const color = t.plasma ? 0x56dfff : 0xffd080;
         if (muzzle && this.from.distanceTo(eye) < 12) this.from.copy(muzzle);
-        else this.glow.emit(this.from, { count: 3, color: 0xffb050, boost: 3, speed: 12, size: 12, life: 0.07 });
+        else this.glow.emit(this.from, { count: 3, color, boost: 3, speed: 12, size: 12, life: 0.07 });
 
         mesh = new THREE.Mesh(
           this.tracerGeo,
           new THREE.MeshBasicMaterial({
-            color: new THREE.Color(0xffd080).multiplyScalar(2.5),
+            color: new THREE.Color(color).multiplyScalar(2.5),
             transparent: true,
             blending: THREE.AdditiveBlending,
             depthWrite: false,
@@ -222,15 +225,32 @@ export class Effects {
         );
         const dir = this.to.clone().sub(this.from);
         const length = dir.length();
-        mesh.scale.set(0.35, length, 0.35);
+        const width = t.plasma ? 0.85 : 0.35;
+        mesh.scale.set(width, length, width);
         mesh.quaternion.setFromUnitVectors(UP, dir.normalize());
         mesh.position.copy(this.from).addScaledVector(dir, length / 2);
         this.scene.add(mesh);
         this.tracers.set(t, mesh);
-        this.glow.emit(this.to, { count: 7, color: 0xffc870, boost: 2.5, speed: 55, size: 4, life: 0.22, gravity: 220 });
+        this.glow.emit(this.to, { count: 7, color, boost: 2.5, speed: 55, size: 4, life: 0.22, gravity: 220 });
         this.matter.emit(this.to, { count: 3, color: 0x9a8c78, speed: 16, size: 11, life: 0.4 });
       }
       (mesh.material as THREE.MeshBasicMaterial).opacity = Math.min(0.8, t.life * 14);
+    }
+  }
+
+  /** Headshot pop (bright spark ring + spore mist) and severed-limb gore. */
+  private updateImpacts(impacts: Impact[]): void {
+    for (const i of impacts) {
+      if (this.impactsSeen.has(i)) continue;
+      this.impactsSeen.add(i);
+      const at = this.from.set(i.pos.x, i.pos.y, i.pos.z);
+      if (i.kind === "head") {
+        this.glow.emit(at, { count: 16, color: 0xfff0a0, boost: 3.5, speed: 90, size: 6, life: 0.22 });
+        this.matter.emit(at, { count: 10, color: 0x8fbf4a, speed: 45, size: 9, life: 0.5, gravity: 200 });
+      } else {
+        this.matter.emit(at, { count: 16, color: 0x56703c, speed: 70, size: 11, life: 0.8, gravity: 320 });
+        this.glow.emit(at, { count: 6, color: 0x90d040, boost: 1.5, speed: 40, size: 6, life: 0.3 });
+      }
     }
   }
 
@@ -246,7 +266,9 @@ export class Effects {
       let mesh = this.decals.get(d);
       const blast = d.radius >= 80;
       const fire = blast && d.color === "#d4782a";
-      const at = this.to.set(d.pos.x, 4, d.pos.y);
+      const plasma = blast && d.color === PLASMA_BLAST_COLOR;
+      const elev = d.elev ?? 0;
+      const at = this.to.set(d.pos.x, elev + 4, d.pos.y);
       if (!mesh) {
         mesh = new THREE.Mesh(
           this.decalGeo,
@@ -261,14 +283,14 @@ export class Effects {
           }),
         );
         mesh.rotation.set(-Math.PI / 2, 0, Math.random() * Math.PI * 2);
-        mesh.position.set(d.pos.x, 1.8, d.pos.y);
+        mesh.position.set(d.pos.x, elev + 1.8, d.pos.y);
         mesh.scale.setScalar(d.radius);
         this.scene.add(mesh);
         this.decals.set(d, mesh);
 
-        const up = at.clone().setY(24);
+        const up = at.clone().setY(elev + 24);
         if (blast) {
-          this.glow.emit(up, { count: 70, color: 0xff8a2a, boost: 2.5, speed: 130, size: 22, life: 0.5, gravity: 90 });
+          this.glow.emit(up, { count: 70, color: plasma ? 0x60b8ff : 0xff8a2a, boost: 2.5, speed: 130, size: 22, life: 0.5, gravity: 90 });
           this.matter.emit(up, { count: 26, color: 0x75685a, speed: 55, size: 44, life: 1.4, gravity: -25 });
           this.blastLight.position.copy(up);
           this.blastTime = 0.45;
@@ -296,7 +318,7 @@ export class Effects {
           gravity: -90,
           spread: d.radius * 1.3,
         });
-        this.blastLight.position.set(d.pos.x, 40, d.pos.y);
+        this.blastLight.position.set(d.pos.x, elev + 40, d.pos.y);
         this.blastTime = Math.max(this.blastTime, 0.1 + Math.random() * 0.08);
       }
     }

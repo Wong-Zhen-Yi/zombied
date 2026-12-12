@@ -4,10 +4,17 @@ import { Atmosphere } from "./atmosphere";
 import type { CombatFx } from "./combat";
 import { Effects } from "./effects";
 import { FLOOD_FORM_LABEL } from "./entities";
+import { FLOOD_HEIGHT } from "./hitzones";
+import { RISE_TIME } from "./hostiles";
+import { WALL_HEIGHT } from "./map";
+import { onGround } from "./world";
+import { aimFov, HIP_FOV, WEAPONS } from "./weapons";
 import {
   makeCharacterBody,
   makeFloodBody,
+  makeLeftViewmodel,
   makePickupMesh,
+  makeRaiderBody,
   makeViewmodel,
   makeWorldGun,
 } from "./shapes";
@@ -17,16 +24,12 @@ import type {
   Level,
   LevelWall,
   Projectile,
+  Ramp,
   Survivor,
   WeaponId,
 } from "./types";
 
 export const EYE_HEIGHT = 56;
-const HIP_FOV = 82;
-const ADS_FOV = 56;
-export const WALL_HEIGHT = 130;
-export const BRIDGE_DECK_Y = 110;
-export const BRIDGE_THICK = 32;
 
 type MeshRecord = {
   mesh: THREE.Object3D;
@@ -35,6 +38,8 @@ type MeshRecord = {
   weapon?: WeaponId;
   /** Walk-cycle phase, advanced by distance moved. */
   stride?: number;
+  /** Severed limb already hidden. */
+  armGone?: boolean;
 };
 
 type WallMats = Record<string, THREE.MeshStandardMaterial>;
@@ -50,7 +55,14 @@ export class View3D {
   private atmosphere: Atmosphere;
   private effects: Effects;
   private lastFrame = performance.now();
-  private lastCooldown = 0;
+  /** Shot counters last frame: a rise means that hand fired. */
+  private lastShots = 0;
+  private lastLeftShots = 0;
+  private lastShooter: string | null = null;
+  /** Viewmodel recoil spring: push-back (units) and muzzle climb (radians). */
+  private vmPush = 0;
+  private vmClimb = 0;
+  private vmRoll = 0;
   private lastEye = new THREE.Vector2();
   private bob = 0;
   private bobAmount = 0;
@@ -64,6 +76,10 @@ export class View3D {
   private pitch = 0;
   private viewmodel: THREE.Group | null = null;
   private viewmodelWeapon: WeaponId | null = null;
+  /** Left-hand gun while dual-wielding. */
+  private leftViewmodel: THREE.Group | null = null;
+  private leftWeapon: WeaponId | null = null;
+  private vmLeftPush = 0;
   private viewmodelBasePos = new THREE.Vector3(14, -12, -26);
   private viewmodelBaseRot = new THREE.Euler(0.08, Math.PI, 0.12);
 
@@ -196,6 +212,8 @@ export class View3D {
       this.wallGroup.add(meshForWall(w, mats, bi++));
     }
 
+    for (const ramp of level.ramps) this.wallGroup.add(meshForRamp(ramp, mats));
+
     // Signs + dig-in props
     this.wallGroup.add(makeBillboard(1200, 520, mats));
     this.wallGroup.add(makeBillboard(3860, 480, mats)); // Hotel Zanzibar street face
@@ -229,13 +247,7 @@ export class View3D {
     setShadows(this.doorMesh);
     this.scene.add(this.doorMesh);
 
-    for (const p of level.pickups) {
-      const mesh = makePickupMesh(p.kind);
-      mesh.position.set(p.pos.x, 0, p.pos.y);
-      setShadows(mesh);
-      this.scene.add(mesh);
-      this.pickupMeshes.set(p.id, mesh);
-    }
+    for (const p of level.pickups) this.addPickupMesh(p);
 
     // Beach palms along the full coast run
     const palmPositions = [
@@ -288,6 +300,15 @@ export class View3D {
     this.levelBuiltFor = level;
   }
 
+  private addPickupMesh(p: Level["pickups"][number]): THREE.Object3D {
+    const mesh = makePickupMesh(p.kind, p.gun);
+    mesh.position.set(p.pos.x, p.elev, p.pos.y);
+    setShadows(mesh);
+    this.scene.add(mesh);
+    this.pickupMeshes.set(p.id, mesh);
+    return mesh;
+  }
+
   setLook(yaw: number, pitch: number): void {
     this.yaw = yaw;
     this.pitch = pitch;
@@ -311,11 +332,19 @@ export class View3D {
 
     if (this.doorMesh) this.doorMesh.visible = !level.doorOpen;
 
+    // Pickups come and go (dropped guns), so meshes follow the list
+    const seenPickups = new Set<string>();
     for (const p of level.pickups) {
-      const mesh = this.pickupMeshes.get(p.id);
-      if (!mesh) continue;
+      seenPickups.add(p.id);
+      const mesh = this.pickupMeshes.get(p.id) ?? this.addPickupMesh(p);
       mesh.visible = !p.taken;
-      if (mesh.visible) mesh.rotation.y += 0.02;
+      if (mesh.visible) mesh.rotation.y += p.kind === "weapon" ? 0.008 : 0.02;
+    }
+    for (const [id, mesh] of this.pickupMeshes) {
+      if (seenPickups.has(id)) continue;
+      this.scene.remove(mesh);
+      disposeObject(mesh);
+      this.pickupMeshes.delete(id);
     }
 
     // Survivors
@@ -352,7 +381,7 @@ export class View3D {
       const hideLocal = s.id === localId && s.state !== "dead";
       rec.mesh.visible = !hideLocal && s.state !== "dead";
       if (s.state === "dead") {
-        rec.mesh.visible = true;
+        rec.mesh.visible = !s.corpseRecorded;
         rec.mesh.rotation.z = Math.PI / 2;
       } else if (s.state === "incap") {
         rec.mesh.rotation.z = Math.PI / 2;
@@ -361,7 +390,8 @@ export class View3D {
         rec.mesh.rotation.z = 0;
       }
       animateLegs(rec, s.pos.x, s.pos.y, s.state === "alive");
-      rec.mesh.position.set(s.pos.x, 0, s.pos.y);
+      rec.mesh.position.set(s.pos.x, s.elev, s.pos.y);
+      rec.mesh.scale.y = 1 - s.crouch * 0.32;
       rec.mesh.rotation.y = -s.facing + Math.PI / 2;
     }
     for (const [id, rec] of this.survivorMeshes) {
@@ -375,23 +405,16 @@ export class View3D {
     // Infected
     const seenI = new Set<string>();
     for (const inf of infected) {
-      if (inf.state === "dead" || inf.state === "exploded") continue;
+      if (inf.state === "exploded" || (inf.state === "dead" && !inf.corpse)) continue;
       seenI.add(inf.id);
       let rec = this.infectedMeshes.get(inf.id);
       if (!rec) {
-        const h =
-          inf.kind === "pure"
-            ? 88
-            : inf.kind === "carrier"
-              ? 58
-              : inf.kind === "ranged"
-                ? 56
-                : inf.kind === "stalker"
-                  ? 46
-                  : inf.kind === "infection"
-                    ? 28
-                    : 50;
-        const group = makeFloodBody(inf.kind, inf.radius, h);
+        const h = FLOOD_HEIGHT[inf.kind];
+        const group = inf.corpse?.survivorColor
+          ? makeCharacterBody(inf.radius, h, inf.corpse.survivorColor)
+          : inf.kind === "raider" ? makeRaiderBody(inf.radius, h) : makeFloodBody(inf.kind, inf.radius, h);
+        // Yaw first, then lean in the body's own frame (stagger)
+        group.rotation.order = "YXZ";
         if (inf.kind !== "combat" && inf.kind !== "infection") {
           const label = makeLabel(FLOOD_FORM_LABEL[inf.kind]);
           label.position.y = h + 10;
@@ -404,13 +427,52 @@ export class View3D {
         this.scene.add(group);
         this.infectedMeshes.set(inf.id, rec);
       }
-      animateLegs(rec, inf.pos.x, inf.pos.y, true);
+      const weapon = inf.gun?.id;
+      if (rec.weapon !== weapon) {
+        if (rec.gun) {
+          rec.mesh.remove(rec.gun);
+          disposeObject(rec.gun);
+        }
+        rec.gun = weapon ? makeWorldGun(weapon) : undefined;
+        if (rec.gun) {
+          rec.gun.position.set(inf.radius * 0.85, FLOOD_HEIGHT[inf.kind] * 0.59, 9);
+          rec.gun.rotation.set(0, 0, -0.16);
+          setShadows(rec.gun);
+          rec.mesh.add(rec.gun);
+        }
+        rec.weapon = weapon;
+      }
+      const down = !!inf.corpse;
+      if (rec.label) rec.label.visible = !down;
+      animateLegs(rec, inf.pos.x, inf.pos.y, !down && !inf.rising);
       if (inf.kind === "carrier" || inf.kind === "infection") {
         const swell = Math.sin(now / 260 + rec.mesh.id) * 0.05;
         rec.mesh.scale.set(1 + swell, 1 - swell, 1 + swell);
       }
-      rec.mesh.position.set(inf.pos.x, 0, inf.pos.y);
+      if (inf.armLost && !rec.armGone) {
+        const arm = rec.mesh.getObjectByName("blade-arm");
+        if (arm) arm.visible = false;
+        rec.armGone = true;
+      }
+      rec.mesh.position.set(inf.pos.x, inf.elev, inf.pos.y);
       rec.mesh.rotation.y = -inf.facing + Math.PI / 2;
+      // Stagger: rock back hard on a heavy hit, twitch on a flinch
+      const reel = inf.staggerMax > 0 ? inf.stagger / inf.staggerMax : 0;
+      const heavyReel = inf.staggerMax > 0.3;
+      rec.mesh.rotation.x = -Math.sin(reel * Math.PI) * (heavyReel ? 0.45 : 0.14);
+      rec.mesh.rotation.z = heavyReel ? Math.sin(reel * Math.PI * 3) * 0.08 * reel : 0;
+      if (down) {
+        const imminent = inf.corpse?.rise;
+        const twitch = imminent != null ? 0.04 + 0.12 * Math.max(0, 1 - imminent / 4) : 0;
+        rec.mesh.rotation.x = Math.PI / 2 + twitch * Math.sin(now / 47 + rec.mesh.id);
+        rec.mesh.rotation.z = twitch * Math.sin(now / 66);
+        rec.mesh.position.y += 7;
+      } else if (inf.rising) {
+        rec.mesh.rotation.x = Math.PI / 2 * (inf.rising / RISE_TIME) ** 1.6;
+        rec.mesh.position.y += 7 * inf.rising / RISE_TIME;
+      } else if (inf.leap) {
+        rec.mesh.rotation.x = 0.3;
+      }
     }
     for (const [id, rec] of this.infectedMeshes) {
       if (!seenI.has(id)) {
@@ -426,7 +488,22 @@ export class View3D {
       seenP.add(p.id);
       let mesh = this.projectileMeshes.get(p.id);
       if (!mesh) {
-        if (p.kind === "pipe") {
+        if (p.kind === "frag") {
+          mesh = new THREE.Mesh(
+            new THREE.SphereGeometry(3.6, 12, 8),
+            new THREE.MeshStandardMaterial({ color: 0x3e5a32, roughness: 0.6, metalness: 0.3 }),
+          );
+        } else if (p.kind === "plasma") {
+          mesh = new THREE.Mesh(
+            new THREE.SphereGeometry(3.8, 14, 10),
+            new THREE.MeshStandardMaterial({
+              color: 0xa8dcff,
+              emissive: 0x3a8cff,
+              emissiveIntensity: 2.4,
+              roughness: 0.2,
+            }),
+          );
+        } else if (p.kind === "pipe") {
           mesh = new THREE.Mesh(
             new THREE.CylinderGeometry(4, 4, 14, 8),
             new THREE.MeshStandardMaterial({
@@ -451,8 +528,14 @@ export class View3D {
         this.scene.add(mesh);
         this.projectileMeshes.set(p.id, mesh);
       }
-      mesh.position.set(p.pos.x, 40, p.pos.y);
-      mesh.rotation.x = now / 90;
+      mesh.position.set(p.pos.x, p.y, p.pos.y);
+      if (p.kind === "plasma") {
+        // Stuck plasma pulses faster as the fuse runs down
+        const pulse = 1 + 0.25 * Math.sin(now / (p.stuck ? 40 : 90));
+        mesh.scale.setScalar(pulse);
+      } else if (!p.stuck && Math.hypot(p.vel.x, p.vel.y) > 5) {
+        mesh.rotation.x = now / 90;
+      }
     }
     for (const [id, mesh] of this.projectileMeshes) {
       if (!seenP.has(id)) {
@@ -470,11 +553,12 @@ export class View3D {
           ? 18
           : local.state === "dead"
             ? 12
-            : EYE_HEIGHT - local.crouch * 20 + local.height;
-      this.camera.position.set(local.pos.x, eye, local.pos.y);
+            : EYE_HEIGHT - local.crouch * 20;
+      this.camera.position.set(local.pos.x, local.elev + eye, local.pos.y);
       const euler = new THREE.Euler(this.pitch, this.yaw, 0, "YXZ");
       this.camera.quaternion.setFromEuler(euler);
-      const fov = HIP_FOV + (ADS_FOV - HIP_FOV) * (local.state === "alive" ? local.ads : 0);
+      const aimed = aimFov(local.weapon, local.zoomLevel);
+      const fov = HIP_FOV + (aimed - HIP_FOV) * (local.state === "alive" ? local.ads : 0);
       if (Math.abs(this.camera.fov - fov) > 0.01) {
         this.camera.fov = fov;
         this.camera.updateProjectionMatrix();
@@ -483,21 +567,35 @@ export class View3D {
       // Walk bob follows how far the player actually moved this frame
       const moved = Math.hypot(local.pos.x - this.lastEye.x, local.pos.y - this.lastEye.y);
       this.lastEye.set(local.pos.x, local.pos.y);
-      const walking = moved > 0.2 && moved < 40 && local.height <= 0.01;
+      const walking = moved > 0.2 && moved < 40 && onGround(local);
       if (walking) this.bob += moved * 0.055;
       this.bobAmount += ((walking ? 1 : 0) - this.bobAmount) * Math.min(1, dt * 8);
 
-      this.syncViewmodel(local);
+    }
+
+    // Each hand counts its rounds fired: a rise since last frame is a shot
+    const same = !!local && local.id === this.lastShooter;
+    const fired = same && local!.shots > this.lastShots;
+    const firedLeft = same && local!.leftShots > this.lastLeftShots;
+    if (local) {
+      this.lastShots = local.shots;
+      this.lastLeftShots = local.leftShots;
+      this.lastShooter = local.id;
+      this.syncViewmodel(local, fired, dt);
+      this.syncLeftViewmodel(local, firedLeft, dt);
     } else {
       this.clearViewmodel();
+      this.clearLeftViewmodel();
     }
 
     const muzzle = this.muzzlePosition();
-    if (local) {
-      if (muzzle && local.fireCooldown > this.lastCooldown + 0.001) {
-        this.effects.muzzleFlash(muzzle, 9);
-      }
-      this.lastCooldown = local.fireCooldown;
+    if (muzzle && fired) this.effects.muzzleFlash(muzzle, 9);
+    if (firedLeft && this.leftViewmodel?.visible) {
+      this.camera.updateMatrixWorld(true);
+      const leftMuzzle = this.leftViewmodel.localToWorld(
+        (this.leftViewmodel.userData.muzzle as THREE.Vector3).clone(),
+      );
+      this.effects.muzzleFlash(leftMuzzle, 9);
     }
     this.atmosphere.follow(this.camera.position);
     this.effects.update(fx, dt, this.camera.position, muzzle);
@@ -505,15 +603,31 @@ export class View3D {
 
   private muzzlePosition(): THREE.Vector3 | null {
     if (!this.viewmodel?.visible || this.viewmodelWeapon === "melee") return null;
+    if (this.viewmodelWeapon && WEAPONS[this.viewmodelWeapon].sword) return null;
     this.camera.updateMatrixWorld(true);
     return this.viewmodel.localToWorld(
       (this.viewmodel.userData.muzzle as THREE.Vector3).clone(),
     );
   }
 
-  private syncViewmodel(local: Survivor): void {
+  private syncViewmodel(local: Survivor, fired: boolean, dt: number): void {
+    // Recoil spring: each shot shoves the gun back and up, then it settles
+    const rec = WEAPONS[local.weapon].recoil;
+    if (fired && rec) {
+      const steady = 1 - 0.4 * local.ads;
+      this.vmPush = Math.min(rec.push * 2.2, this.vmPush + rec.push * steady);
+      this.vmClimb = Math.min(rec.climb * 2, this.vmClimb + rec.climb * steady);
+      this.vmRoll += (Math.random() - 0.5) * rec.climb * 0.5;
+    }
+    const settle = Math.min(1, dt * (rec?.recover ?? 9) * 1.4);
+    this.vmPush -= this.vmPush * settle;
+    this.vmClimb -= this.vmClimb * settle;
+    this.vmRoll -= this.vmRoll * settle;
+
+    // A full scope overlay replaces the gun on screen
+    const scoped = !!WEAPONS[local.weapon].scope && local.ads > 0.8;
     const show =
-      local.state === "alive" && !local.pinnedBy && !local.smokedBy;
+      local.state === "alive" && !local.pinnedBy && !local.smokedBy && !scoped;
     if (!show) {
       if (this.viewmodel) this.viewmodel.visible = false;
       return;
@@ -530,16 +644,7 @@ export class View3D {
     }
 
     this.viewmodel.visible = true;
-    const kickScale =
-      local.weapon === "shotgun" || local.weapon === "sniper"
-        ? 6.5
-        : local.weapon === "magnum"
-          ? 5.2
-          : 4.2;
-    const kick =
-      local.fireCooldown > 0
-        ? Math.min(1, local.fireCooldown * 9) * kickScale
-        : 0;
+    const kick = this.vmPush;
     const meleeKick =
       local.shoveCooldown > 0.55
         ? (local.shoveCooldown - 0.55) / 0.3
@@ -554,14 +659,56 @@ export class View3D {
     const hipSway = 1 - ads * 0.85;
     this.viewmodel.position.set(
       this.viewmodelBasePos.x * (1 - ads) + meleeKick * 4 + swayX * hipSway,
-      this.viewmodelBasePos.y + (-6 - this.viewmodelBasePos.y) * ads * 0.55 - reloadDip + meleeKick * 6 + swayY * hipSway,
+      this.viewmodelBasePos.y + (-6 - this.viewmodelBasePos.y) * ads * 0.55 - reloadDip + meleeKick * 6 + swayY * hipSway + this.vmClimb * 3,
       this.viewmodelBasePos.z + kick * (1 - ads * 0.5) - meleeKick * 10 + ads * 4,
     );
     this.viewmodel.rotation.set(
-      this.viewmodelBaseRot.x + (reloadDip ? 0.35 : 0) - kick * 0.025 - meleeKick * 0.4,
+      this.viewmodelBaseRot.x + (reloadDip ? 0.35 : 0) - this.vmClimb * (1 - ads * 0.5) - meleeKick * 0.4,
       this.viewmodelBaseRot.y + meleeKick * 0.15,
-      this.viewmodelBaseRot.z + meleeKick * 0.25,
+      this.viewmodelBaseRot.z + meleeKick * 0.25 + this.vmRoll,
     );
+  }
+
+  /** Left-hand gun while dual-wielding: mirrors the right, with its own kick. */
+  private syncLeftViewmodel(local: Survivor, fired: boolean, dt: number): void {
+    const id = local.left?.id ?? null;
+    const show = !!id && local.state === "alive" && !local.pinnedBy && !local.smokedBy;
+    if (!show) {
+      this.clearLeftViewmodel();
+      return;
+    }
+    if (this.leftWeapon !== id || !this.leftViewmodel) {
+      this.clearLeftViewmodel();
+      this.leftViewmodel = makeLeftViewmodel(id!);
+      setShadows(this.leftViewmodel, false);
+      this.camera.add(this.leftViewmodel);
+      this.leftWeapon = id;
+    }
+    const rec = WEAPONS[id!].recoil;
+    if (fired && rec) this.vmLeftPush = Math.min(rec.push * 2.2, this.vmLeftPush + rec.push);
+    this.vmLeftPush -= this.vmLeftPush * Math.min(1, dt * (rec?.recover ?? 9) * 1.4);
+    const reloadDip = (local.left?.reloadTimer ?? 0) > 0 ? 8 : 0;
+    const swayX = Math.cos(this.bob) * 0.7 * this.bobAmount;
+    const swayY = -Math.abs(Math.sin(this.bob)) * 0.8 * this.bobAmount;
+    // Mirror the right-hand rest pose
+    this.leftViewmodel.position.set(
+      -this.viewmodelBasePos.x - swayX,
+      this.viewmodelBasePos.y - reloadDip + swayY,
+      this.viewmodelBasePos.z + this.vmLeftPush,
+    );
+    this.leftViewmodel.rotation.set(
+      this.viewmodelBaseRot.x + (reloadDip ? 0.35 : 0) - this.vmLeftPush * 0.03,
+      this.viewmodelBaseRot.y,
+      -this.viewmodelBaseRot.z,
+    );
+  }
+
+  private clearLeftViewmodel(): void {
+    if (!this.leftViewmodel) return;
+    this.camera.remove(this.leftViewmodel);
+    disposeObject(this.leftViewmodel);
+    this.leftViewmodel = null;
+    this.leftWeapon = null;
   }
 
   private clearViewmodel(): void {
@@ -578,6 +725,7 @@ export class View3D {
 
   clearDynamic(): void {
     this.clearViewmodel();
+    this.clearLeftViewmodel();
     for (const rec of this.survivorMeshes.values()) {
       this.scene.remove(rec.mesh);
       disposeObject(rec.mesh);
@@ -620,39 +768,19 @@ function meshForWall(
   index: number,
 ): THREE.Object3D {
   const style = w.style ?? "building";
+  const base = w.base;
+  const height = w.top - base;
   switch (style) {
-    case "bridge": {
-      const group = new THREE.Group();
-      const deck = boxFromRect(w, BRIDGE_THICK, mats.bridge, BRIDGE_DECK_Y);
-      group.add(deck);
-      // Road surface tint on top of deck
-      const roadTop = boxFromRect(
-        { x: w.x + 8, y: w.y + 16, w: w.w - 16, h: w.h - 32 },
-        2,
-        mats.trim,
-        BRIDGE_DECK_Y + BRIDGE_THICK,
-      );
-      group.add(roadTop);
-      const railH = 22;
-      const railN = boxFromRect(
-        { x: w.x, y: w.y, w: w.w, h: 10 },
-        railH,
-        mats.bridge,
-        BRIDGE_DECK_Y + BRIDGE_THICK,
-      );
-      const railS = boxFromRect(
-        { x: w.x, y: w.y + w.h - 10, w: w.w, h: 10 },
-        railH,
-        mats.bridge,
-        BRIDGE_DECK_Y + BRIDGE_THICK,
-      );
-      group.add(railN, railS);
-      return group;
-    }
-    case "pillar": {
-      const h = BRIDGE_DECK_Y + BRIDGE_THICK;
-      return boxFromRect(w, h, mats.pillar);
-    }
+    case "bridge":
+    case "pillar":
+    case "interior":
+    case "rubble":
+    case "gate":
+      return boxFromRect(w, height, mats[style]!, base);
+    case "slab":
+      return boxFromRect(w, height, mats.trim, base);
+    case "rail":
+      return boxFromRect(w, height, mats.bridge, base);
     case "tower": {
       const group = new THREE.Group();
       const stem = boxFromRect(
@@ -686,34 +814,52 @@ function meshForWall(
       return group;
     }
     case "hotel":
-      return makeFacadeBuilding(w, WALL_HEIGHT * 2.35, mats.hotel, mats, true);
-    case "interior":
-      return boxFromRect(w, WALL_HEIGHT * 0.95, mats.interior);
+      return base === 0 && height > WALL_HEIGHT
+        ? makeFacadeBuilding(w, height, mats.hotel, mats, true)
+        : boxFromRect(w, height, mats.hotel, base);
     case "aa":
       return makeAaGun(w, mats);
     case "wreck":
       return makePelicanWreck(w, mats);
-    case "rubble":
-      return boxFromRect(w, 26 + (index % 3) * 6, mats.rubble);
-    case "gate":
-      return boxFromRect(w, WALL_HEIGHT * 0.9, mats.gate);
     default: {
       const palette = [mats.building, mats.building2, mats.building3];
-      const mat = palette[index % palette.length]!;
-      const area = w.w * w.h;
-      // Vary height hard so the skyline isn't a flat roof line
-      const stories =
-        area > 70000 ? 5 : area > 45000 ? 4 : area > 25000 ? 3 : 2;
-      const jitter = ((index * 17) % 5) * 0.12;
-      const h = WALL_HEIGHT * (0.7 + stories * 0.38 + jitter);
-      return makeFacadeBuilding(w, h, mat, mats, false);
+      return makeFacadeBuilding(w, height, palette[index % palette.length]!, mats, false);
     }
   }
 }
 
+function meshForRamp(r: Ramp, mats: WallMats): THREE.Object3D {
+  const mat = r.style === "bridge" ? mats.bridge : r.style === "hotel" ? mats.interior : mats.trim;
+  const xAxis = r.rise === "e" || r.rise === "w";
+  const forward = r.rise === "e" || r.rise === "s";
+  if (r.stairs) {
+    const group = new THREE.Group();
+    const count = Math.ceil((r.high - r.low) / 9);
+    for (let i = 0; i < count; i++) {
+      const step = forward ? i : count - 1 - i;
+      const w = xAxis ? r.w / count : r.w;
+      const h = xAxis ? r.h : r.h / count;
+      const rect = { x: r.x + (xAxis ? w * step : 0), y: r.y + (xAxis ? 0 : h * step), w, h };
+      group.add(boxFromRect(rect, r.low + (r.high - r.low) * (i + 0.5) / count, mat));
+    }
+    return group;
+  }
+  const mesh = boxFromRect(r, r.high, mat);
+  const positions = mesh.geometry.attributes.position!;
+  const length = xAxis ? r.w : r.h;
+  for (let i = 0; i < positions.count; i++) {
+    if (positions.getY(i) <= 0) continue;
+    const coord = xAxis ? positions.getX(i) : positions.getZ(i);
+    const fraction = 0.5 + (forward ? coord : -coord) / length;
+    positions.setY(i, r.low + (r.high - r.low) * fraction - r.high / 2);
+  }
+  mesh.geometry.computeVertexNormals();
+  return mesh;
+}
+
 /** Cream Mid-East / Old Mombasa facade with punched windows. */
 function makeFacadeBuilding(
-  w: LevelWall,
+  w: Pick<LevelWall, "x" | "y" | "w" | "h">,
   height: number,
   bodyMat: THREE.Material,
   mats: WallMats,
@@ -949,7 +1095,7 @@ function makeSkylineBlock(
   const palette = [mats.building, mats.building2, mats.building3];
   const mat = palette[index % palette.length]!;
   return makeFacadeBuilding(
-    { x, y: z, w, h: d, style: "building" },
+    { x, y: z, w, h: d },
     h,
     mat,
     mats,

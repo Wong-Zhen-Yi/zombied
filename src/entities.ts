@@ -1,6 +1,7 @@
 import { v, type Vec2 } from "./math";
 import type { Infected, InfectedKind, Survivor, WeaponId } from "./types";
-import { WEAPON_ORDER, WEAPONS } from "./weapons";
+import { WEAPONS } from "./weapons";
+import { newNav } from "./world";
 
 let nextId = 1;
 
@@ -22,10 +23,12 @@ const SURVIVOR_DEFS = [
 export function createSurvivors(spawns: Vec2[]): Survivor[] {
   return SURVIVOR_DEFS.map((def, i) => {
     const spawn = spawns[i] ?? spawns[0] ?? v(100, 100);
-    // Player starts on the pistol with all four slots; bots carry one primary
-    const loadout: WeaponId[] = ["pistol", "shotgun", "rifle", "smg"];
+    // Everyone carries two guns, Halo style: a primary plus the pistol.
+    // The player starts light (SMG); better guns are pickups on the map.
+    const loadout: WeaponId[] = ["smg", "br", "shotgun", "rifle"];
     const weapon = loadout[i] ?? "rifle";
     const defW = WEAPONS[weapon];
+    const sidearm: WeaponId = "pistol";
     return {
       id: uid("surv"),
       name: def.name,
@@ -36,8 +39,10 @@ export function createSurvivors(spawns: Vec2[]): Survivor[] {
       radius: 14,
       facing: 0,
       pitch: 0,
-      height: 0,
+      elev: 0,
       velY: 0,
+      ground: 0,
+      nav: newNav(),
       hp: 100,
       maxHp: 100,
       shield: 100,
@@ -58,19 +63,18 @@ export function createSurvivors(spawns: Vec2[]): Survivor[] {
       weapon,
       mag: defW.magSize,
       reserve: Math.floor(defW.reserveMax * 0.5),
-      stash:
-        i === 0
-          ? Object.fromEntries(
-              WEAPON_ORDER.filter((id) => id !== weapon).map((id) => [
-                id,
-                {
-                  mag: WEAPONS[id].magSize,
-                  reserve: Math.floor(WEAPONS[id].reserveMax * 0.5),
-                },
-              ]),
-            )
-          : {},
+      stash: { [sidearm]: { mag: WEAPONS[sidearm].magSize, reserve: 0 } },
+      carry: [weapon, sidearm],
+      left: null,
+      burstLeft: 0,
+      burstTimer: 0,
+      burstTarget: null,
+      shots: 0,
+      leftShots: 0,
+      zoomLevel: 0,
+      lunge: null,
       recoil: 0,
+      recoilYaw: 0,
       ads: 0,
       crouch: 0,
       fireCooldown: 0,
@@ -80,6 +84,10 @@ export function createSurvivors(spawns: Vec2[]): Survivor[] {
       pills: 1,
       pipes: 0,
       molotovs: 0,
+      frags: 2,
+      plasmas: i === 0 ? 1 : 0,
+      grenade: "frag",
+      grenadeCooldown: 6,
       healTimer: 0,
       healTarget: null,
       botHold: null,
@@ -102,15 +110,20 @@ const INFECTED_STATS: Record<InfectedKind, InfectedStats> = {
   whip: { hp: 210, speed: 100, radius: 14 },
   ranged: { hp: 240, speed: 95, radius: 15 },
   pure: { hp: 3400, speed: 120, radius: 30 },
+  raider: { hp: 105, speed: 112, radius: 14 },
 };
 
-export function createInfected(kind: InfectedKind, pos: Vec2): Infected {
+export function createInfected(kind: InfectedKind, pos: Vec2, elev = 0): Infected {
   const stats = INFECTED_STATS[kind];
   return {
     id: uid("inf"),
     kind,
     pos: v(pos.x, pos.y),
     vel: v(),
+    elev,
+    velY: 0,
+    ground: elev,
+    nav: newNav(),
     radius: stats.radius,
     facing: 0,
     hp: stats.hp,
@@ -133,6 +146,11 @@ export function createInfected(kind: InfectedKind, pos: Vec2): Infected {
     tongueLength: 0,
     alerted: false,
     wanderTarget: null,
+    stagger: 0,
+    staggerMax: 0,
+    knock: v(),
+    armLost: false,
+    armDamage: 0,
   };
 }
 
@@ -144,6 +162,7 @@ export const INFECTED_COLORS: Record<InfectedKind, string> = {
   whip: "#6a4a58",
   ranged: "#3a5030",
   pure: "#2a3a20",
+  raider: "#572c82",
 };
 
 export const FLOOD_FORM_LABEL: Record<InfectedKind, string> = {
@@ -154,4 +173,5 @@ export const FLOOD_FORM_LABEL: Record<InfectedKind, string> = {
   whip: "WHIP",
   ranged: "RANGED",
   pure: "PURE FORM",
+  raider: "HELIX RAIDER",
 };

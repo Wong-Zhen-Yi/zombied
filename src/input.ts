@@ -4,19 +4,22 @@
  * Keyboard + mouse              Controller (standard / Xbox layout)
  * WASD   move                   LS  move         L3  sprint (toggle)
  * Mouse  look                   RS  look         R3  melee
- * LMB    fire                   RT  fire         LT  aim down sights
- * RMB    aim down sights        A   jump         B   crouch (toggle)
- * Space  jump                   X   reload · hold/tap to use when prompted
- * Shift  sprint (hold)          Y   next weapon
- * C      crouch (toggle)        RB  lethal (pipe bomb)
- * Ctrl   crouch (hold)          LB  tactical (molotov)
- * R      reload                 D-pad ↑ medkit  ↓ pills  ← → weapon
- * E / F  use · hold to revive   View  call for help
- * V      melee (shove)          Start pause
- * G      lethal (pipe bomb)
- * Q      tactical (molotov)
+ * LMB    fire (right gun)       RT  fire (right gun)
+ * RMB    aim / zoom · fire      LT  aim / zoom · fire left gun when dual-wielding
+ *        left gun (dual)        A   jump         B   crouch (toggle)
+ * Space  jump                   X   reload · use / pick up when prompted
+ * Shift  sprint (hold)              (hold on a one-handed gun to dual-wield)
+ * C      crouch (toggle)        Y   swap weapon (2nd scope zoom while scoped)
+ * Ctrl   crouch (hold)          RB  throw grenade
+ * R      reload                 LB  next grenade type
+ * E / F  use · pick up · hold   D-pad ↑ medkit  ↓ pills  ← → swap weapon
+ *        to revive / dual-wield View  call for help
+ * V      melee (lunge / shove)  Start pause
+ * G      throw grenade
+ * Q      next grenade type
+ * 3–6    frag / plasma / pipe / molotov
  * H / X  medkit / pills
- * 1–4, wheel  weapons
+ * 1–2, wheel  weapon slots (wheel = 2nd zoom while scoped)
  * Z, MMB call for help
  * Esc / P pause
  */
@@ -33,15 +36,19 @@ export type Action =
   /** Controller X: use when something is in reach, otherwise reload. */
   | "useOrReload"
   | "melee"
-  | "lethal"
-  | "tactical"
+  /** Throw the selected grenade. */
+  | "grenade"
+  /** Select the next grenade type. */
+  | "grenadeCycle"
+  | "grenadeFrag"
+  | "grenadePlasma"
+  | "grenadePipe"
+  | "grenadeMolotov"
   | "medkit"
   | "pills"
   | "callHelp"
   | "weapon1"
   | "weapon2"
-  | "weapon3"
-  | "weapon4"
   | "nextWeapon"
   | "prevWeapon"
   | "pause"
@@ -132,16 +139,18 @@ const KEY_BINDINGS: Record<string, Action> = {
   KeyE: "use",
   KeyF: "use",
   KeyV: "melee",
-  KeyG: "lethal",
-  KeyQ: "tactical",
+  KeyG: "grenade",
+  KeyQ: "grenadeCycle",
   KeyH: "medkit",
   KeyX: "pills",
   KeyZ: "callHelp",
   KeyT: "callHelp",
   Digit1: "weapon1",
   Digit2: "weapon2",
-  Digit3: "weapon3",
-  Digit4: "weapon4",
+  Digit3: "grenadeFrag",
+  Digit4: "grenadePlasma",
+  Digit5: "grenadePipe",
+  Digit6: "grenadeMolotov",
   KeyP: "pause",
   Escape: "pause",
 };
@@ -160,8 +169,8 @@ const PAD_BINDINGS: Record<number, Action> = {
   1: "crouchToggle", // B
   2: "useOrReload", // X
   3: "nextWeapon", // Y
-  4: "tactical", // LB
-  5: "lethal", // RB
+  4: "grenadeCycle", // LB
+  5: "grenade", // RB
   6: "ads", // LT
   7: "fire", // RT
   8: "callHelp", // View / Back
