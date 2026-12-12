@@ -798,6 +798,31 @@ button:hover {
   opacity: 1;
 }
 
+#subtitle {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-pad-b) + 9.5rem);
+  transform: translateX(-50%);
+  max-width: min(80vw, 36rem);
+  color: var(--ink);
+  background: rgba(8, 10, 12, 0.6);
+  padding: 0.25rem 0.75rem;
+  font-size: 0.95rem;
+  text-align: center;
+  opacity: 0;
+  transition: opacity 0.2s;
+  pointer-events: none;
+}
+
+#subtitle.show {
+  opacity: 1;
+}
+
+#subtitle .who {
+  font-weight: 700;
+  margin-right: 0.25rem;
+}
+
 #prompt kbd {
   display: inline-block;
   min-width: 1.2rem;

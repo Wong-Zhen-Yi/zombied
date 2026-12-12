@@ -1,5 +1,8 @@
 import { updateInfectedAi, updateSurvivorBots } from "./ai";
 import { sfx } from "./audio";
+import { Callouts } from "./callouts";
+import { FloodVoices } from "./floodvoice";
+import { music } from "./music";
 import {
   beginRevive,
   createFx,
@@ -104,6 +107,9 @@ export class Game {
   director!: DirectorState;
   fx: CombatFx = createFx();
   prompt = "";
+  /** Survivor voice lines + HUD subtitle. */
+  callouts = new Callouts();
+  private floodVoices = new FloodVoices();
   private floodConverted = new Set<string>();
   private crouchToggled = false;
   private sprintLatch = false;
@@ -160,6 +166,9 @@ export class Game {
     this.aimOnEnemy = false;
     this.scopeKnocked = false;
     this.gunHold = null;
+    this.callouts.reset();
+    this.floodVoices.reset();
+    music.start();
     // The button that started the game mustn't also pause or jump
     this.input.consume("pause");
     this.input.consume("jump");
@@ -168,6 +177,15 @@ export class Game {
 
   update(dt: number): void {
     this.input.poll(dt);
+    if ((this.phase === "playing" || this.phase === "paused") && this.director) {
+      music.update({
+        phase: this.director.phase,
+        intensity: this.director.intensity,
+        finale: this.director.finaleActive,
+        pure: this.infected.some((i) => i.kind === "pure" && i.state !== "dead"),
+        active: this.phase === "playing",
+      });
+    }
     if (this.phase === "playing" && this.input.pressed("pause")) {
       this.pause();
     } else if (this.phase === "paused" && this.input.pressed("pause")) {
@@ -330,6 +348,8 @@ export class Game {
     this.infected = this.infected.filter(
       (i) => i.state !== "exploded" && i.state !== "dead",
     );
+    this.floodVoices.update(dt, this.infected, player);
+    this.callouts.update(dt, this.survivors, this.infected, this.level.pickups, walls, this.fx);
 
     updateFx(this.fx, dt);
     this.checkWinLose();
@@ -366,6 +386,7 @@ export class Game {
   pause(): void {
     if (this.phase !== "playing") return;
     this.phase = "paused";
+    this.callouts.silence();
     this.input.exitLock();
   }
 
@@ -857,7 +878,11 @@ export class Game {
   checkWinLose(): void {
     const living = this.survivors.filter((s) => s.state !== "dead");
     if (living.length === 0) {
-      if (this.phase === "playing") sfx.lose();
+      if (this.phase === "playing") {
+        sfx.lose();
+        music.stinger("lose");
+        this.callouts.silence();
+      }
       this.phase = "lost";
       return;
     }
@@ -866,7 +891,10 @@ export class Game {
         pointInRect(s.pos.x, s.pos.y, this.level.endSaferoom),
       );
       if (allIn && living.length > 0) {
-        if (this.phase === "playing") sfx.win();
+        if (this.phase === "playing") {
+          sfx.win();
+          music.stinger("win");
+        }
         this.phase = "won";
       }
     }
@@ -896,6 +924,7 @@ export class Game {
       survivors: this.survivors,
       player,
       prompt: this.prompt,
+      subtitle: this.phase === "playing" ? this.callouts.subtitle : null,
       intensity: this.director?.intensity ?? 0,
       directorPhase: this.director?.phase ?? "calm",
       finaleActive: this.director?.finaleActive ?? false,

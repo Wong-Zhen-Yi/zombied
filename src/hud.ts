@@ -1,4 +1,4 @@
-import { sfx } from "./audio";
+import { audioSettings, sfx } from "./audio";
 import type { Game } from "./game";
 import { grenadeCount } from "./grenades";
 import { GRENADE_ORDER, WEAPONS } from "./weapons";
@@ -86,6 +86,12 @@ export function bindHud(game: Game): void {
   const assistInput = document.getElementById("aim-assist") as HTMLInputElement;
   const vibInput = document.getElementById("vibration") as HTMLInputElement;
   const rawInput = document.getElementById("raw-mouse") as HTMLInputElement;
+  const musicInput = document.getElementById("music-vol") as HTMLInputElement;
+  const musicVal = document.getElementById("music-vol-val")!;
+  const sfxInput = document.getElementById("sfx-vol") as HTMLInputElement;
+  const sfxVal = document.getElementById("sfx-vol-val")!;
+  const calloutsInput = document.getElementById("callouts") as HTMLInputElement;
+  const subtitleEl = document.getElementById("subtitle")!;
   const st = game.input.settings;
   // Slider 1–100 maps to 0.0002–0.006 rad/px; 25 ≈ default 0.0015
   sensInput.value = String(Math.round(((st.mouseSens - 0.0002) / 0.0058) * 99 + 1));
@@ -99,6 +105,28 @@ export function bindHud(game: Game): void {
   vibInput.checked = st.vibration;
   rawInput.checked = st.rawMouse;
   const save = () => game.input.saveSettings();
+  // Audio (saved separately; 100% SFX is the original level)
+  musicInput.value = String(Math.round(audioSettings.musicVolume * 100));
+  musicVal.textContent = `${musicInput.value}%`;
+  sfxInput.value = String(Math.round(audioSettings.sfxVolume * 100));
+  sfxVal.textContent = `${sfxInput.value}%`;
+  calloutsInput.checked = audioSettings.callouts;
+  musicInput.addEventListener("input", () => {
+    audioSettings.musicVolume = Number(musicInput.value) / 100;
+    musicVal.textContent = `${musicInput.value}%`;
+    sfx.applyVolumes();
+  });
+  sfxInput.addEventListener("input", () => {
+    audioSettings.sfxVolume = Number(sfxInput.value) / 100;
+    sfxVal.textContent = `${sfxInput.value}%`;
+    sfx.applyVolumes();
+  });
+  sfxInput.addEventListener("change", () => sfx.uiClick());
+  calloutsInput.addEventListener("change", () => {
+    audioSettings.callouts = calloutsInput.checked;
+    if (!audioSettings.callouts) game.callouts.silence();
+    sfx.applyVolumes();
+  });
   sensInput.addEventListener("input", () => {
     st.mouseSens = 0.0002 + ((Number(sensInput.value) - 1) / 99) * 0.0058;
     sensVal.textContent = sensInput.value;
@@ -350,6 +378,14 @@ export function bindHud(game: Game): void {
     } else {
       promptEl.classList.remove("show");
       promptEl.textContent = "";
+    }
+
+    const sub = data.subtitle;
+    if (sub) {
+      subtitleEl.innerHTML = `<span class="who" style="color:${escapeHtml(sub.color)}">${escapeHtml(sub.name)}:</span> ${escapeHtml(sub.text)}`;
+      subtitleEl.classList.add("show");
+    } else {
+      subtitleEl.classList.remove("show");
     }
 
     const intensity = data.intensity ?? 0;

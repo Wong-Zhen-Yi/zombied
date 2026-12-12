@@ -23,7 +23,10 @@ No accounts, no telemetry, no user save data in-repo. Do not commit secrets. Dem
 | `src/atmosphere.ts` | Sky, sun shadows, bloom and colour grade |
 | `src/effects.ts` | Particles, tracers, decals, muzzle and blast lights |
 | `src/textures.ts` | Procedural canvas textures (no image assets) |
-| `src/audio.ts` | Procedural SFX; master gain fixed at 0.1 |
+| `src/audio.ts` | Procedural SFX (layered guns, Flood voices), shared AudioContext, SFX / music buses and audio settings; SFX master 0.1 at 100% |
+| `src/music.ts` | Adaptive procedural score: calm / build / peak / finale layers driven by the Director, win / lose stingers |
+| `src/callouts.ts` | Survivor voice lines (SpeechSynthesis) + HUD subtitle, found by watching game state |
+| `src/floodvoice.ts` | Watches Flood forms and voices spot / attack / death / idle cries |
 | `src/combat.ts` / `weapons.ts` | Hitscan + bursts, melee lunge / shove / sword, explosions; weapon defs |
 | `src/loadout.ts` | Two-weapon carry, swaps, dropped guns, dual-wield (`withLeft`) |
 | `src/grenades.ts` | Frag / plasma / pipe / molotov throws, arcs, sticking, detonation |

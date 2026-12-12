@@ -37,7 +37,10 @@ Default URL: `http://127.0.0.1:5173` (`ZOMBIED_PORT` / `ZOMBIED_HOST` override).
 
 - Three.js first-person camera (pointer lock, mouse look)
 - All art as **simple boxes/cylinders** (FPS gun viewmodels, world guns, blocky characters, pickups)
-- Procedural SFX (Web Audio) at **10%** master volume
+- Procedural SFX (Web Audio) at **10%** master volume by default. Each gun is layered (a sharp crack, a noise body, a low thump and a rumble tail), so the pistol, magnum, SMG, shotgun, rifle, BR and sniper each sound different. Teammates' guns sit lower in the mix.
+- **Flood voices:** each form has its own sound: infection forms chitter, combat forms growl, Carriers gurgle, stalkers screech, whip forms rattle and hiss, ranged forms click and moan, and the Pure form roars. They cry out when they spot you, lunge or swing, and die, and growl now and then when idle. They get quieter with distance.
+- **Adaptive music**, made in the browser (no recordings). It is an original score in D minor that follows the AI Director: a sparse drone and glassy notes when calm, taiko drums and a rising drone in build, driving drums with a low string riff and a monk-like choir at peak, and a heavier cue with brass stabs and a low choir for the finale or when a Pure form is alive. Layers crossfade over a few seconds. A short cue plays when you win or lose.
+- **Survivor callouts:** the player and bots speak short lines through the browser's speech synthesis (each survivor gets a different voice and pitch): reloading, grenade out, Carrier or Pure form spotted, I'm down, help, reviving, healing, ammo here, nice shot. A subtitle shows each line. Lines are rate-limited, and urgent ones (down, Pure form) cut in. With no speech voices installed, you still get the subtitles.
 - One map: Outskirts (hotel → highway underpass → courtyard → beach → extraction)
 - 1 player + 3 AI survivors
 - Commons + Hunter / Smoker / Boomer + Tank on finale
@@ -86,7 +89,7 @@ Default bindings follow modern shooters (Call of Duty / Apex-style layouts).
 - **Aiming** zooms in (the BR to 2×, the sniper to its scope), slows your look and movement, tightens your spread and steadies recoil. Go for heads: precision guns (pistol) reward headshots most. Crouching also tightens spread and lowers your view.
 - **Sprinting** stops you shooting. Firing, aiming, meleeing or reloading ends the sprint, and there's a short delay before the first shot.
 - **Controller extras:** stick deadzone and response curve, turn boost when the right stick is held at its edge, aim assist (slowdown over targets plus a snap when you pull LT), and rumble on firing and taking damage.
-- **Settings:** mouse sensitivity, stick look speed, ADS sensitivity, invert Y, aim assist, vibration and raw mouse input are on the title and pause screens, saved in this browser's local storage.
+- **Settings:** mouse sensitivity, stick look speed, ADS sensitivity, invert Y, aim assist, vibration and raw mouse input, plus music volume, SFX volume (100% is the original level, up to 200%) and a survivor callouts toggle, are on the title and pause screens, saved in this browser's local storage.
 - **Mouse spikes:** a mouse jump that is both large and far bigger than the motion just before it is ignored, as is the first 0.1 s after capturing the mouse. Remote-desktop links can report such jumps when the cursor re-centres, which shows up as the camera spinning. If it still spins, try turning off **Raw mouse input**, or open the game with `?mouselog` to log mouse events to the console. See [`docs/remote-mouse-spikes.md`](docs/remote-mouse-spikes.md).
 
 If an infection spore latches onto you, look down and shoot it or melee it to kill it. Larger Flood pins still need a teammate.
