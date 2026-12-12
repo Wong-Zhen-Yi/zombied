@@ -102,3 +102,7 @@ Each gun keeps its own magazine and reserve, even when dropped; the pistol has u
 
 - Design: [`docs/superpowers/specs/2026-12-09-zombied-l4d-mechanics-design.md`](docs/superpowers/specs/2026-12-09-zombied-l4d-mechanics-design.md)
 - Plan: [`docs/superpowers/plans/2026-12-09-zombied-3d-fps.md`](docs/superpowers/plans/2026-12-09-zombied-3d-fps.md)
+
+## Unreal port
+
+`npm run export:unreal -- <zombied-unreal>/Data` writes `level.json` and `weapons.json` for the Unreal Engine port (separate `zombied-unreal` repo).
