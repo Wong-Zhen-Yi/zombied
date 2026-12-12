@@ -36,6 +36,7 @@ export const FLOOD_HEIGHT: Record<InfectedKind, number> = {
   whip: 50,
   ranged: 56,
   pure: 88,
+  raider: 58,
 };
 
 /** Damage scale for limb hits (head uses the weapon's multiplier). */
@@ -124,6 +125,13 @@ function buildZones(kind: InfectedKind, R: number, H: number): ZoneShape[] {
         ...legs(R, legH, 0.5, R * 0.45),
       ];
     }
+    case "raider":
+      return [
+        { zone: "head", x: 0, y: H * 0.86, z: 1, r: 8 },
+        { zone: "torso", x: 0, y: H * 0.57, z: 0, r: 12, ry: 15 },
+        ...[-1, 1].map((side) => ({ zone: "arm" as const, x: side * 14, y: H * 0.66, z: 1, r: 7 })),
+        ...legs(R, H * 0.41, 0.42, 7),
+      ];
     default: {
       // combat: blade arm on its left, tendril on its right
       const legH = H * 0.32;
@@ -141,7 +149,7 @@ function buildZones(kind: InfectedKind, R: number, H: number): ZoneShape[] {
   }
 }
 
-/** Model-space zone centre → world (x, height, map Y). */
+/** Model-space zone centre → world (x, height, map Y), standing at inf.elev. */
 export function zoneWorld(
   inf: Infected,
   zone: ZoneShape,
@@ -151,7 +159,7 @@ export function zoneWorld(
   const s = Math.sin(inf.facing);
   return {
     x: inf.pos.x + zone.x * s + zone.z * c,
-    y: zone.y,
+    y: inf.elev + zone.y,
     z: inf.pos.y - zone.x * c + zone.z * s,
   };
 }
@@ -165,7 +173,7 @@ export function rayHitInfected(
   // Cheap reject against a bounding sphere around the whole form
   const H = FLOOD_HEIGHT[inf.kind];
   const boundR = Math.max(H * 0.62, inf.radius * 2.2, 16);
-  const bound = { x: inf.pos.x, y: H * 0.5, z: inf.pos.y };
+  const bound = { x: inf.pos.x, y: inf.elev + H * 0.5, z: inf.pos.y };
   if (raySphereT(from, to, bound, boundR, 1) === null) return null;
 
   let best: ZoneHit | null = null;
@@ -194,10 +202,10 @@ export function headPoint(inf: Infected): { x: number; y: number; z: number } {
   return zoneWorld(inf, zones.find((z) => z.zone === "head") ?? zones[0]!);
 }
 
-/** Height to aim at for centre mass (bots, aim assist). */
+/** World height to aim at for centre mass (bots, aim assist). */
 export function torsoCenterY(inf: Infected): number {
   const torso = zonesFor(inf.kind, inf.radius).filter((z) => z.zone === "torso");
-  return torso.reduce((sum, z) => sum + z.y, 0) / Math.max(1, torso.length);
+  return inf.elev + torso.reduce((sum, z) => sum + z.y, 0) / Math.max(1, torso.length);
 }
 
 /** Rough radius of the whole form, for aim-assist windows. */

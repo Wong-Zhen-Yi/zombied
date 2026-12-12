@@ -48,7 +48,10 @@
               <label>Mouse sensitivity <input id="sens" type="range" min="1" max="100" step="1" /> <output id="sens-val"></output></label>
               <label>Stick look speed <input id="stick-sens" type="range" min="1" max="8" step="0.1" /> <output id="stick-sens-val"></output></label>
               <label>Aim (ADS) sensitivity <input id="ads-mult" type="range" min="0.3" max="1.2" step="0.05" /> <output id="ads-mult-val"></output></label>
+              <label>Music volume <input id="music-vol" type="range" min="0" max="100" step="1" /> <output id="music-vol-val"></output></label>
+              <label>SFX volume <input id="sfx-vol" type="range" min="0" max="200" step="5" /> <output id="sfx-vol-val"></output></label>
               <div class="checks">
+                <label title="Spoken survivor lines with subtitles"><input id="callouts" type="checkbox" /> Survivor callouts</label>
                 <label><input id="invert-y" type="checkbox" /> Invert Y</label>
                 <label><input id="aim-assist" type="checkbox" /> Controller aim assist</label>
                 <label><input id="vibration" type="checkbox" /> Vibration</label>
@@ -73,6 +76,12 @@
           <button id="restart-btn" type="button">Play Again</button>
         </div>
       </div>
+      <div id="scope" class="hidden" aria-hidden="true">
+        <div class="scope-ring"></div>
+        <span class="scope-h"></span>
+        <span class="scope-v"></span>
+        <span id="scope-zoom">5×</span>
+      </div>
       <div id="hud" class="hidden">
         <div id="hurt-vignette" aria-hidden="true"></div>
         <div id="click-lock" class="hidden">Click to capture mouse</div>
@@ -86,6 +95,7 @@
         <div id="survivor-panel" aria-label="Squad status"></div>
         <div id="ammo-panel" aria-label="Weapon and inventory"></div>
         <div id="prompt" role="status"></div>
+        <div id="subtitle" aria-live="polite"></div>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

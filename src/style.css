@@ -662,6 +662,103 @@ button:hover {
   line-height: 1.1;
 }
 
+#ammo-panel .item.sel {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+#ammo-panel .items.nades {
+  margin-top: 0.3rem;
+}
+
+#ammo-panel .items:not(.nades) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+#ammo-panel .nade-hint {
+  margin-top: 0.3rem;
+  font-size: 0.62rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+#ammo-panel .counts .hand {
+  font-family: var(--font-num);
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin: 0 0.25rem 0 0.6rem;
+}
+
+#ammo-panel .counts.dual .mag {
+  font-size: 1.9rem;
+}
+
+#ammo-panel .wslot.left {
+  border-style: dashed;
+  color: var(--ink);
+}
+
+#ammo-panel .wslot.empty {
+  opacity: 0.45;
+}
+
+/* Sniper scope: black outside a circle, thin reticle, zoom readout */
+#scope {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+#scope .scope-ring {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at center,
+    transparent 0,
+    transparent min(38vh, 38vw),
+    rgba(0, 0, 0, 0.9) calc(min(38vh, 38vw) + 2px),
+    #000 calc(min(38vh, 38vw) + 18px)
+  );
+}
+
+#scope .scope-h,
+#scope .scope-v {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  background: rgba(10, 14, 10, 0.85);
+}
+
+#scope .scope-h {
+  width: min(76vh, 76vw);
+  height: 1px;
+  transform: translate(-50%, -50%);
+}
+
+#scope .scope-v {
+  width: 1px;
+  height: min(76vh, 76vw);
+  transform: translate(-50%, -50%);
+}
+
+#scope #scope-zoom {
+  position: absolute;
+  left: 50%;
+  top: calc(50% - min(30vh, 30vw));
+  transform: translateX(-50%);
+  font-family: var(--font-num);
+  font-size: 0.85rem;
+  letter-spacing: 0.1em;
+  color: #9fe09f;
+}
+
+#crosshair.scoped .ch,
+#crosshair.scoped .ch-dot {
+  opacity: 0;
+}
+
 #ammo-panel .item.empty .qty {
   color: #5a6058;
 }
@@ -699,6 +796,31 @@ button:hover {
 
 #prompt.show {
   opacity: 1;
+}
+
+#subtitle {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-pad-b) + 9.5rem);
+  transform: translateX(-50%);
+  max-width: min(80vw, 36rem);
+  color: var(--ink);
+  background: rgba(8, 10, 12, 0.6);
+  padding: 0.25rem 0.75rem;
+  font-size: 0.95rem;
+  text-align: center;
+  opacity: 0;
+  transition: opacity 0.2s;
+  pointer-events: none;
+}
+
+#subtitle.show {
+  opacity: 1;
+}
+
+#subtitle .who {
+  font-weight: 700;
+  margin-right: 0.25rem;
 }
 
 #prompt kbd {
