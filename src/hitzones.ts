@@ -1,7 +1,8 @@
+import { FORM_CANON, type ParasiteKind } from "./floodmodels";
 import type { Infected, InfectedKind } from "./types";
 
 /**
- * Per-form hit zones, laid out to match `makeFloodBody` in shapes.ts.
+ * Per-form hit zones, laid out to match the parasite meshes in floodmodels.ts.
  * Zones are spheres (optionally squashed vertically) in model space:
  * x = the form's right, y = up, z = the way it faces.
  */
@@ -54,99 +55,85 @@ export function zonesFor(kind: InfectedKind, radius: number): ZoneShape[] {
   return zones;
 }
 
-function legs(R: number, legH: number, spacing: number, r: number): ZoneShape[] {
-  return [-1, 1].map((side) => ({
-    zone: "leg" as const,
-    x: side * R * spacing,
-    y: legH * 0.5,
-    z: 0,
-    r,
-  }));
-}
+/**
+ * Zones at each parasite form's canonical size (floodmodels.ts FORM_CANON), placed on
+ * the meshes: x, z and r scale with the radius, y and ry with the height.
+ */
+const L = (x: number, y: number, z: number, r: number, ry?: number): ZoneShape => ({ zone: "leg", x, y, z, r, ry });
+const CANON_ZONES: Record<ParasiteKind, ZoneShape[]> = {
+  // One generous blob: pods die to any hit anyway
+  infection: [{ zone: "torso", x: 0, y: 8.5, z: 0, r: 12 }],
+  combat: [
+    // The growth mass that displaced the head, and the host head lolling on its right shoulder
+    { zone: "head", x: -1.2, y: 41.2, z: 4.3, r: 6 },
+    { zone: "head", x: 5.2, y: 38.2, z: 6.4, r: 3.2 },
+    { zone: "torso", x: 0, y: 22, z: 0.3, r: 6.6 },
+    { zone: "torso", x: 0, y: 31, z: 2.5, r: 7 },
+    // Club arm (severable)
+    { zone: "arm", x: -10.2, y: 29, z: 4, r: 4.4, sever: true },
+    { zone: "arm", x: -11, y: 16.5, z: 9.3, r: 6.4, sever: true },
+    { zone: "arm", x: 9.3, y: 27, z: 4, r: 3.2, ry: 6 },
+    L(-4.6, 9, 0.6, 3.8, 8.5), L(4.6, 9, 0.6, 3.8, 8.5),
+  ],
+  stalker: [
+    { zone: "head", x: 0, y: 27, z: 14.5, r: 4.6 },
+    { zone: "torso", x: 0, y: 22, z: -4, r: 6.5 },
+    { zone: "torso", x: 0, y: 24.5, z: 4.5, r: 6.5 },
+    { zone: "arm", x: 8.3, y: 13, z: 9, r: 3.4, ry: 7.5 },
+    { zone: "arm", x: -8.8, y: 13, z: 7.6, r: 3.6, ry: 7.5 },
+    L(-5.3, 11, -5.5, 3.8, 8.5), L(5.3, 11, -5.5, 3.8, 8.5),
+  ],
+  whip: [
+    { zone: "head", x: 1, y: 41, z: 6.6, r: 5 },
+    { zone: "torso", x: 0, y: 19, z: 0.3, r: 5.5 },
+    { zone: "torso", x: 0, y: 32, z: 0.5, r: 10 },
+    // Tendril roots
+    { zone: "arm", x: 9.6, y: 37, z: 3, r: 4.5 },
+    { zone: "arm", x: -9.6, y: 38.5, z: 1, r: 4.8 },
+    L(-4.6, 8, 0.7, 3.8, 7.5), L(4.6, 8, 0.7, 3.8, 7.5),
+  ],
+  ranged: [
+    // Quill mound is the weak spot
+    { zone: "head", x: 0, y: 40, z: -4, r: 6.8 },
+    { zone: "torso", x: 0, y: 15, z: 0.3, r: 8.6 },
+    { zone: "torso", x: 0, y: 28, z: -0.2, r: 8.2 },
+    L(-6.6, 6, 0.6, 4.6, 6), L(6.6, 6, 0.6, 4.6, 6),
+  ],
+  carrier: [
+    { zone: "head", x: 0, y: 49, z: 5.5, r: 7.5 },
+    { zone: "torso", x: 0, y: 30, z: 0, r: 23, ry: 19.5 },
+    L(-9.2, 6.5, 1, 4.8, 6.5), L(9.2, 6.5, 1, 4.8, 6.5),
+  ],
+  pure: [
+    { zone: "head", x: 0, y: 79, z: -3, r: 12 },
+    { zone: "torso", x: 0, y: 36, z: 1, r: 15 },
+    { zone: "torso", x: 0, y: 60, z: 3, r: 17 },
+    { zone: "arm", x: 26, y: 47, z: 11, r: 9, ry: 15 },
+    { zone: "arm", x: -25, y: 50, z: 9, r: 7.5, ry: 13 },
+    L(-13.5, 13, 2.5, 7.5, 13), L(13.5, 13, 2.5, 7.5, 13),
+  ],
+};
 
 function buildZones(kind: InfectedKind, R: number, H: number): ZoneShape[] {
-  switch (kind) {
-    case "infection": {
-      // One generous blob: pods die to any hit anyway
-      const r = Math.max(R, 7);
-      return [{ zone: "torso", x: 0, y: r * 1.4, z: 0, r: Math.max(r * 1.7, 12) }];
-    }
-    case "stalker": {
-      const legH = H * 0.22;
-      const torsoH = H * 0.42;
-      return [
-        { zone: "head", x: 0, y: legH + torsoH + 6, z: 2, r: R * 0.55 },
-        { zone: "torso", x: 0, y: legH + torsoH * 0.5, z: 4, r: R * 0.85 },
-        { zone: "arm", x: -R, y: legH + torsoH * 0.5, z: R, r: R * 0.35 },
-        { zone: "arm", x: R, y: legH + torsoH * 0.5, z: R, r: R * 0.35 },
-        ...legs(R, legH, 0.45, R * 0.42),
-      ];
-    }
-    case "whip": {
-      const legH = H * 0.32;
-      const torsoH = H * 0.5;
-      return [
-        { zone: "head", x: 0, y: legH + torsoH + R * 0.5, z: 0, r: R * 0.62 },
-        { zone: "torso", x: 0, y: legH + torsoH * 0.28, z: 0, r: R * 0.68 },
-        { zone: "torso", x: 0, y: legH + torsoH * 0.72, z: 0, r: R * 0.68 },
-        { zone: "arm", x: 0, y: legH + torsoH * 0.85, z: R * 1.6, r: R * 0.32 },
-        { zone: "arm", x: -R * 0.8, y: H * 0.75, z: -2, r: R * 0.3 },
-        { zone: "arm", x: R * 0.8, y: H * 0.75, z: -2, r: R * 0.3 },
-        ...legs(R, legH, 0.35, R * 0.4),
-      ];
-    }
-    case "carrier": {
-      return [
-        { zone: "head", x: 0, y: H * 0.85, z: R * 0.2, r: R * 0.48 },
-        { zone: "torso", x: 0, y: H * 0.46, z: 0, r: R * 1.45, ry: H * 0.37 },
-        ...legs(R, H * 0.25, 0.5, R * 0.42),
-      ];
-    }
-    case "ranged": {
-      const legH = H * 0.3;
-      const torsoH = H * 0.5;
-      return [
-        // Spine-launcher mound is the weak spot
-        { zone: "head", x: 0, y: legH + torsoH + 6, z: -R * 0.15, r: R * 0.6 },
-        { zone: "torso", x: 0, y: legH + torsoH * 0.25, z: 0, r: R * 0.7 },
-        { zone: "torso", x: 0, y: legH + torsoH * 0.72, z: 0, r: R * 0.7 },
-        ...legs(R, legH, 0.4, R * 0.42),
-      ];
-    }
-    case "pure": {
-      const legH = H * 0.28;
-      const torsoH = H * 0.55;
-      return [
-        { zone: "head", x: 0, y: legH + torsoH + 8, z: -R * 0.2, r: R * 0.62 },
-        { zone: "torso", x: 0, y: legH + torsoH * 0.25, z: 0, r: R * 0.85 },
-        { zone: "torso", x: 0, y: legH + torsoH * 0.72, z: 0, r: R * 0.85 },
-        { zone: "arm", x: -R * 1.1, y: legH + torsoH * 0.55, z: R * 0.6, r: R * 0.4 },
-        { zone: "arm", x: R * 1.1, y: legH + torsoH * 0.55, z: R * 0.6, r: R * 0.4 },
-        ...legs(R, legH, 0.5, R * 0.45),
-      ];
-    }
-    case "raider":
-      return [
-        { zone: "head", x: 0, y: H * 0.86, z: 1, r: 8 },
-        { zone: "torso", x: 0, y: H * 0.57, z: 0, r: 12, ry: 15 },
-        ...[-1, 1].map((side) => ({ zone: "arm" as const, x: side * 14, y: H * 0.66, z: 1, r: 7 })),
-        ...legs(R, H * 0.41, 0.42, 7),
-      ];
-    default: {
-      // combat: blade arm on its left, tendril on its right
-      const legH = H * 0.32;
-      const torsoH = H * 0.48;
-      return [
-        { zone: "head", x: 0, y: legH + torsoH + R * 0.35, z: 0, r: R * 0.56 },
-        { zone: "torso", x: 0, y: legH + torsoH * 0.28, z: 0, r: R * 0.7 },
-        { zone: "torso", x: 0, y: legH + torsoH * 0.72, z: 0, r: R * 0.65 },
-        { zone: "arm", x: -R * 0.95, y: legH + torsoH * 0.7, z: 0, r: R * 0.4, sever: true },
-        { zone: "arm", x: -R * 0.95, y: legH + torsoH * 0.3, z: R * 0.25, r: R * 0.4, sever: true },
-        { zone: "arm", x: R * 0.95, y: legH + torsoH * 0.55, z: 0, r: R * 0.3 },
-        ...legs(R, legH, 0.35, R * 0.4),
-      ];
-    }
+  if (kind === "raider") {
+    return [
+      { zone: "head", x: 0, y: H * 0.86, z: 1, r: 8 },
+      { zone: "torso", x: 0, y: H * 0.57, z: 0, r: 12, ry: 15 },
+      ...[-1, 1].map((side) => ({ zone: "arm" as const, x: side * 14, y: H * 0.66, z: 1, r: 7 })),
+      ...[-1, 1].map((side) => L(side * R * 0.42, H * 0.205, 0, 7)),
+    ];
   }
+  const canon = FORM_CANON[kind];
+  const sx = R / canon.R;
+  const sy = H / canon.H;
+  return CANON_ZONES[kind].map((z) => ({
+    ...z,
+    x: z.x * sx,
+    y: z.y * sy,
+    z: z.z * sx,
+    r: z.r * sx,
+    ry: z.ry !== undefined ? z.ry * sy : undefined,
+  }));
 }
 
 /** Model-space zone centre → world (x, height, map Y), standing at inf.elev. */

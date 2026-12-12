@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parasite form gallery</title>
+<style>
+  body { margin: 0; background: #0d1215; color: #d8dfd2; font: 13px system-ui, sans-serif; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  #hud div { text-align: center; text-shadow: 0 1px 2px #000; }
+  #hud b { display: block; font-size: 14px; }
+  #title { position: fixed; top: 8px; left: 12px; margin: 0; font-size: 15px; }
+</style>
+<p id="title"></p>
+<canvas aria-label="Every parasite form side by side"></canvas>
+<div id="hud"></div>
+<script type="module" src="./floodgallery.ts"></script>
+</html>

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Combat form prototype</title>
+<style>
+  body { margin: 0; font: 14px system-ui, sans-serif; }
+  main { max-width: 850px; margin: auto; }
+  h1 { font-size: 1.2rem; margin: 8px 0; }
+  .stage { background: radial-gradient(ellipse at 50% 16%, #314451, #192630 64%, #101a23); border-radius: 12px; overflow: hidden; }
+  .labels { display: flex; text-align: center; padding: 12px 0; color: #f0f3eb; }
+  .labels > * { flex: 1; }
+  canvas { display: block; width: 100%; height: clamp(310px, 73vw, 520px); touch-action: none; cursor: grab; }
+  nav { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  button { font: inherit; color: #eef4eb; background: #25322d; border: 1px solid #647469; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+  button[aria-pressed="true"] { background: #bee089; color: #172419; }
+  output { min-width: 8ch; text-align: center; }
+  p { margin: 10px 0; }
+</style>
+<main>
+  <h1>Combat form prototype</h1>
+  <div class="stage">
+    <div class="labels"><span id="current" hidden>Current model</span><strong id="variant"></strong></div>
+    <canvas aria-label="Rotatable combat form model"></canvas>
+  </div>
+  <nav aria-label="Model comparison controls">
+    <button id="previous" aria-label="Previous design">←</button>
+    <output id="counter"></output>
+    <button id="next" aria-label="Next design">→</button>
+    <button id="angle">Change angle</button>
+    <button id="detail" aria-pressed="false">Close-up</button>
+    <button id="compare" aria-pressed="false">Compare</button>
+    <button id="zones" aria-pressed="false">Hit zones</button>
+  </nav>
+  <p id="description"></p>
+</main>
+<script type="module" src="./infected-prototype.ts"></script>
+</html>
