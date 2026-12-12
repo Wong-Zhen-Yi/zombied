@@ -25,6 +25,7 @@ No accounts, no telemetry, no user save data in-repo. Do not commit secrets. Dem
 | `src/textures.ts` | Procedural canvas textures (no image assets) |
 | `src/audio.ts` | Procedural SFX; master gain fixed at 0.1 |
 | `src/combat.ts` / `weapons.ts` | Guns, shove, utilities |
+| `src/hitzones.ts` | Per-form head / torso / limb hit zones (match `makeFloodBody`) |
 | `src/ai.ts` / `director.ts` | Bots + AI Director |
 | `src/map.ts` | Outskirts map (`createOutskirtsLevel`) |
 | `scripts/` | Shared launcher |

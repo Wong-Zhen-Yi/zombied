@@ -6,8 +6,9 @@ import {
   createFx,
   finishHeal,
   finishReload,
-  infectedHitCenterY,
-  infectedHitRadius,
+  aimTarget,
+  infectedAimRadius,
+  infectedAimY,
   pinnedBySpore,
   shove,
   startReload,
@@ -81,6 +82,8 @@ export class Game {
   /** Something usable was in reach last frame (controller X = use, not reload). */
   private useContext = false;
   private lastPlayerHealth = 0;
+  /** Crosshair is over a Flood form within the gun's range. */
+  private aimOnEnemy = false;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -119,6 +122,7 @@ export class Game {
     this.sprintOut = 0;
     this.useContext = false;
     this.lastPlayerHealth = 0;
+    this.aimOnEnemy = false;
     // The button that started the game mustn't also pause or jump
     this.input.consume("pause");
     this.input.consume("jump");
@@ -143,7 +147,10 @@ export class Game {
     for (const s of this.survivors) {
       // Allowed to dip slightly below 0 so fire timing carries between frames
       s.fireCooldown = Math.max(-0.05, s.fireCooldown - dt);
-      s.recoil = Math.max(0, s.recoil - s.recoil * Math.min(1, dt * 7) - dt * 0.02);
+      // Camera kick settles back at the gun's own rate
+      const recover = WEAPONS[s.weapon].recoil?.recover ?? 7;
+      s.recoil = Math.max(0, s.recoil - s.recoil * Math.min(1, dt * recover) - dt * 0.02);
+      s.recoilYaw -= s.recoilYaw * Math.min(1, dt * recover);
       s.shoveCooldown = Math.max(0, s.shoveCooldown - dt);
       s.callHelpTimer = Math.max(0, s.callHelpTimer - dt);
       if (s.bileTimer > 0) s.bileTimer = Math.max(0, s.bileTimer - dt);
@@ -335,7 +342,7 @@ export class Game {
       const dz = inf.pos.y - player.pos.y;
       const horiz = Math.hypot(dx, dz);
       if (horiz > 900 || horiz < 1) continue;
-      const dy = infectedHitCenterY(inf) - eyeY;
+      const dy = infectedAimY(inf) - eyeY;
       const yaw = Math.atan2(-dx, -dz);
       const pitch = Math.atan2(dy, horiz);
       let dYaw = yaw - aimYaw;
@@ -343,7 +350,7 @@ export class Game {
       const dPitch = pitch - aimPitch;
       const ang = Math.hypot(dYaw, dPitch);
       const d3 = Math.hypot(horiz, dy);
-      const window = Math.atan2(infectedHitRadius(inf) * 3, d3);
+      const window = Math.atan2(infectedAimRadius(inf) * 3, d3);
       if (ang > window * 1.8) continue;
       if (!losClear(player.pos, inf.pos, allWalls(this.level))) continue;
       if (!best || ang / window < best.ang / best.window) {
@@ -359,11 +366,25 @@ export class Game {
     return best.ang < best.window ? 0.5 : 0.75;
   }
 
+  private checkAimOnEnemy(player: Survivor, eyeY: number): boolean {
+    if (player.state !== "alive") return false;
+    const weapon = WEAPONS[player.weapon];
+    return !!aimTarget(
+      { x: player.pos.x, y: eyeY, z: player.pos.y },
+      player.facing + player.recoilYaw,
+      player.pitch + player.recoil,
+      weapon.range,
+      allWalls(this.level),
+      this.infected,
+    );
+  }
+
   handlePlayer(
     player: Survivor,
     walls: ReturnType<typeof allWalls>,
     dt: number,
   ): void {
+    this.aimOnEnemy = false;
     if (player.state === "dead") return;
     const input = this.input;
     const grounded = player.height <= 0.01;
@@ -399,7 +420,8 @@ export class Game {
       -1.55,
       1.55,
     );
-    this.view.setLook(player.facing, player.pitch + player.recoil);
+    this.view.setLook(player.facing + player.recoilYaw, player.pitch + player.recoil);
+    this.aimOnEnemy = this.checkAimOnEnemy(player, eyeY);
 
     if (player.state === "incap") {
       this.sprinting = false;
@@ -569,7 +591,7 @@ export class Game {
         {
           mode: "fps",
           origin: { x: player.pos.x, y: eyeY, z: player.pos.y },
-          yaw: player.facing,
+          yaw: player.facing + player.recoilYaw,
           pitch: player.pitch + player.recoil,
         },
         walls,
@@ -578,7 +600,7 @@ export class Game {
         this.fx,
         true,
       );
-      this.view.setLook(player.facing, player.pitch + player.recoil);
+      this.view.setLook(player.facing + player.recoilYaw, player.pitch + player.recoil);
       if (player.mag === magBefore) break; // didn't fire (empty, reloading…)
       const r = RUMBLE[player.weapon] ?? [0.2, 0.3, 60];
       this.input.rumble(r[0], r[1], r[2]);
@@ -772,6 +794,8 @@ export class Game {
       device: this.input.lastDevice,
       ads: player?.ads ?? 0,
       hitMarker: this.fx.hitMarker,
+      hitKind: this.fx.hitKind,
+      aimOnEnemy: this.phase === "playing" && this.aimOnEnemy,
       bloom: player?.bloom ?? 0,
     };
   }

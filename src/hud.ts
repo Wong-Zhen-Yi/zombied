@@ -291,7 +291,11 @@ export function bindHud(game: Game): void {
     // Bloom reticle + hit marker
     const bloomPx = Math.min(28, (data.bloom ?? 0) * 180);
     crosshair.style.setProperty("--bloom", `${bloomPx.toFixed(1)}px`);
-    hitMarker.classList.toggle("show", (data.hitMarker ?? 0) > 0);
+    const marking = (data.hitMarker ?? 0) > 0;
+    hitMarker.classList.toggle("show", marking);
+    hitMarker.classList.toggle("head", marking && data.hitKind === "head");
+    hitMarker.classList.toggle("kill", marking && data.hitKind === "kill");
+    crosshair.classList.toggle("on-enemy", !!data.aimOnEnemy);
 
     if (data.prompt) {
       // Show the controller button when playing on a pad

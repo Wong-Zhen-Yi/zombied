@@ -424,12 +424,16 @@ export function makeFloodBody(
       group.add(box(radius * 1.35, torsoH, radius * 1.05, flesh, 0, legH + torsoH / 2, 0));
       leg(group, radius * 0.5, legH, radius * 0.55, flesh, -radius * 0.35);
       leg(group, radius * 0.5, legH, radius * 0.55, flesh, radius * 0.35);
-      group.add(
+      // Blade arm: View3D hides this group when it's shot off
+      const arm = new THREE.Group();
+      arm.name = "blade-arm";
+      arm.add(
         box(radius * 0.4, torsoH * 0.9, radius * 0.4, flesh, -radius * 0.95, legH + torsoH * 0.5, 0),
       );
-      group.add(
+      arm.add(
         box(radius * 0.35, radius * 0.3, radius * 1.1, bone, -radius * 0.95, legH + torsoH * 0.25, radius * 0.5),
       );
+      group.add(arm);
       group.add(
         cyl(2, 1, torsoH * 0.95, membrane, radius * 0.95, legH + torsoH * 0.55, 0, 0.25, 0, -0.2),
       );

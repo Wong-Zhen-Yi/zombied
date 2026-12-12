@@ -71,6 +71,7 @@ export function createSurvivors(spawns: Vec2[]): Survivor[] {
             )
           : {},
       recoil: 0,
+      recoilYaw: 0,
       ads: 0,
       crouch: 0,
       fireCooldown: 0,
@@ -133,6 +134,11 @@ export function createInfected(kind: InfectedKind, pos: Vec2): Infected {
     tongueLength: 0,
     alerted: false,
     wanderTarget: null,
+    stagger: 0,
+    staggerMax: 0,
+    knock: v(),
+    armLost: false,
+    armDamage: 0,
   };
 }
 

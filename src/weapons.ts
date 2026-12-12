@@ -21,6 +21,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     automatic: false,
     bloomPerShot: 0.01,
     bloomMax: 0.05,
+    headshotMult: 2.5,
+    recoil: { pitch: 0.022, yaw: 0.004, recover: 9, push: 4.5, climb: 0.16 },
   },
   magnum: {
     id: "magnum",
@@ -36,6 +38,9 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     automatic: false,
     bloomPerShot: 0.02,
     bloomMax: 0.05,
+    headshotMult: 3,
+    heavy: true,
+    recoil: { pitch: 0.04, yaw: 0.006, recover: 7, push: 6.5, climb: 0.3 },
   },
   smg: {
     id: "smg",
@@ -51,6 +56,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     automatic: true,
     bloomPerShot: 0.006,
     bloomMax: 0.07,
+    headshotMult: 1.25,
+    recoil: { pitch: 0.008, yaw: 0.007, recover: 11, push: 2.2, climb: 0.05 },
   },
   shotgun: {
     id: "shotgun",
@@ -66,6 +73,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     automatic: false,
     bloomPerShot: 0.02,
     bloomMax: 0.04,
+    headshotMult: 1.2,
+    recoil: { pitch: 0.05, yaw: 0.01, recover: 6, push: 8, climb: 0.28 },
   },
   rifle: {
     id: "rifle",
@@ -81,6 +90,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     automatic: true,
     bloomPerShot: 0.005,
     bloomMax: 0.06,
+    headshotMult: 1.5,
+    recoil: { pitch: 0.009, yaw: 0.004, recover: 10, push: 2.6, climb: 0.06 },
   },
   br: {
     id: "br",
@@ -96,6 +107,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     automatic: false,
     bloomPerShot: 0.022,
     bloomMax: 0.07,
+    headshotMult: 2.5,
+    recoil: { pitch: 0.026, yaw: 0.004, recover: 8, push: 4.5, climb: 0.14 },
   },
   sniper: {
     id: "sniper",
@@ -111,6 +124,9 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     automatic: false,
     bloomPerShot: 0.05,
     bloomMax: 0.08,
+    headshotMult: 3,
+    heavy: true,
+    recoil: { pitch: 0.065, yaw: 0.008, recover: 5, push: 9, climb: 0.32 },
   },
   melee: {
     id: "melee",
@@ -125,6 +141,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     reserveMax: 0,
     automatic: false,
     shove: true,
+    headshotMult: 1,
   },
 };
 

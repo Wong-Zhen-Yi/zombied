@@ -4,6 +4,8 @@ import { Atmosphere } from "./atmosphere";
 import type { CombatFx } from "./combat";
 import { Effects } from "./effects";
 import { FLOOD_FORM_LABEL } from "./entities";
+import { FLOOD_HEIGHT } from "./hitzones";
+import { WEAPONS } from "./weapons";
 import {
   makeCharacterBody,
   makeFloodBody,
@@ -35,6 +37,8 @@ type MeshRecord = {
   weapon?: WeaponId;
   /** Walk-cycle phase, advanced by distance moved. */
   stride?: number;
+  /** Severed limb already hidden. */
+  armGone?: boolean;
 };
 
 type WallMats = Record<string, THREE.MeshStandardMaterial>;
@@ -51,6 +55,11 @@ export class View3D {
   private effects: Effects;
   private lastFrame = performance.now();
   private lastCooldown = 0;
+  private lastWeapon: WeaponId | null = null;
+  /** Viewmodel recoil spring: push-back (units) and muzzle climb (radians). */
+  private vmPush = 0;
+  private vmClimb = 0;
+  private vmRoll = 0;
   private lastEye = new THREE.Vector2();
   private bob = 0;
   private bobAmount = 0;
@@ -379,19 +388,10 @@ export class View3D {
       seenI.add(inf.id);
       let rec = this.infectedMeshes.get(inf.id);
       if (!rec) {
-        const h =
-          inf.kind === "pure"
-            ? 88
-            : inf.kind === "carrier"
-              ? 58
-              : inf.kind === "ranged"
-                ? 56
-                : inf.kind === "stalker"
-                  ? 46
-                  : inf.kind === "infection"
-                    ? 28
-                    : 50;
+        const h = FLOOD_HEIGHT[inf.kind];
         const group = makeFloodBody(inf.kind, inf.radius, h);
+        // Yaw first, then lean in the body's own frame (stagger)
+        group.rotation.order = "YXZ";
         if (inf.kind !== "combat" && inf.kind !== "infection") {
           const label = makeLabel(FLOOD_FORM_LABEL[inf.kind]);
           label.position.y = h + 10;
@@ -409,8 +409,18 @@ export class View3D {
         const swell = Math.sin(now / 260 + rec.mesh.id) * 0.05;
         rec.mesh.scale.set(1 + swell, 1 - swell, 1 + swell);
       }
+      if (inf.armLost && !rec.armGone) {
+        const arm = rec.mesh.getObjectByName("blade-arm");
+        if (arm) arm.visible = false;
+        rec.armGone = true;
+      }
       rec.mesh.position.set(inf.pos.x, 0, inf.pos.y);
       rec.mesh.rotation.y = -inf.facing + Math.PI / 2;
+      // Stagger: rock back hard on a heavy hit, twitch on a flinch
+      const reel = inf.staggerMax > 0 ? inf.stagger / inf.staggerMax : 0;
+      const heavyReel = inf.staggerMax > 0.3;
+      rec.mesh.rotation.x = -Math.sin(reel * Math.PI) * (heavyReel ? 0.45 : 0.14);
+      rec.mesh.rotation.z = heavyReel ? Math.sin(reel * Math.PI * 3) * 0.08 * reel : 0;
     }
     for (const [id, rec] of this.infectedMeshes) {
       if (!seenI.has(id)) {
@@ -487,18 +497,23 @@ export class View3D {
       if (walking) this.bob += moved * 0.055;
       this.bobAmount += ((walking ? 1 : 0) - this.bobAmount) * Math.min(1, dt * 8);
 
-      this.syncViewmodel(local);
+    }
+
+    // A shot is a jump in fire cooldown on the same gun (a swap's draw time isn't)
+    const fired =
+      !!local &&
+      local.weapon === this.lastWeapon &&
+      local.fireCooldown > this.lastCooldown + 0.001;
+    if (local) {
+      this.lastCooldown = local.fireCooldown;
+      this.lastWeapon = local.weapon;
+      this.syncViewmodel(local, fired, dt);
     } else {
       this.clearViewmodel();
     }
 
     const muzzle = this.muzzlePosition();
-    if (local) {
-      if (muzzle && local.fireCooldown > this.lastCooldown + 0.001) {
-        this.effects.muzzleFlash(muzzle, 9);
-      }
-      this.lastCooldown = local.fireCooldown;
-    }
+    if (muzzle && fired) this.effects.muzzleFlash(muzzle, 9);
     this.atmosphere.follow(this.camera.position);
     this.effects.update(fx, dt, this.camera.position, muzzle);
   }
@@ -511,7 +526,20 @@ export class View3D {
     );
   }
 
-  private syncViewmodel(local: Survivor): void {
+  private syncViewmodel(local: Survivor, fired: boolean, dt: number): void {
+    // Recoil spring: each shot shoves the gun back and up, then it settles
+    const rec = WEAPONS[local.weapon].recoil;
+    if (fired && rec) {
+      const steady = 1 - 0.4 * local.ads;
+      this.vmPush = Math.min(rec.push * 2.2, this.vmPush + rec.push * steady);
+      this.vmClimb = Math.min(rec.climb * 2, this.vmClimb + rec.climb * steady);
+      this.vmRoll += (Math.random() - 0.5) * rec.climb * 0.5;
+    }
+    const settle = Math.min(1, dt * (rec?.recover ?? 9) * 1.4);
+    this.vmPush -= this.vmPush * settle;
+    this.vmClimb -= this.vmClimb * settle;
+    this.vmRoll -= this.vmRoll * settle;
+
     const show =
       local.state === "alive" && !local.pinnedBy && !local.smokedBy;
     if (!show) {
@@ -530,16 +558,7 @@ export class View3D {
     }
 
     this.viewmodel.visible = true;
-    const kickScale =
-      local.weapon === "shotgun" || local.weapon === "sniper"
-        ? 6.5
-        : local.weapon === "magnum"
-          ? 5.2
-          : 4.2;
-    const kick =
-      local.fireCooldown > 0
-        ? Math.min(1, local.fireCooldown * 9) * kickScale
-        : 0;
+    const kick = this.vmPush;
     const meleeKick =
       local.shoveCooldown > 0.55
         ? (local.shoveCooldown - 0.55) / 0.3
@@ -554,13 +573,13 @@ export class View3D {
     const hipSway = 1 - ads * 0.85;
     this.viewmodel.position.set(
       this.viewmodelBasePos.x * (1 - ads) + meleeKick * 4 + swayX * hipSway,
-      this.viewmodelBasePos.y + (-6 - this.viewmodelBasePos.y) * ads * 0.55 - reloadDip + meleeKick * 6 + swayY * hipSway,
+      this.viewmodelBasePos.y + (-6 - this.viewmodelBasePos.y) * ads * 0.55 - reloadDip + meleeKick * 6 + swayY * hipSway + this.vmClimb * 3,
       this.viewmodelBasePos.z + kick * (1 - ads * 0.5) - meleeKick * 10 + ads * 4,
     );
     this.viewmodel.rotation.set(
-      this.viewmodelBaseRot.x + (reloadDip ? 0.35 : 0) - kick * 0.025 - meleeKick * 0.4,
+      this.viewmodelBaseRot.x + (reloadDip ? 0.35 : 0) - this.vmClimb * (1 - ads * 0.5) - meleeKick * 0.4,
       this.viewmodelBaseRot.y + meleeKick * 0.15,
-      this.viewmodelBaseRot.z + meleeKick * 0.25,
+      this.viewmodelBaseRot.z + meleeKick * 0.25 + this.vmRoll,
     );
   }
 

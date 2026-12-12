@@ -44,6 +44,10 @@ Default URL: `http://127.0.0.1:5173` (`ZOMBIED_PORT` / `ZOMBIED_HOST` override).
 - AI Director pacing
 - Guns, shove, reload, friendly fire
 - Incap / bleed / revive, medkits, pills, ammo, pipe, molotov
+- **Aim matters:** every Flood form has head, torso and limb hit zones matched to its model. Headshots multiply damage per gun (pistol ×2.5, BR ×2.5, magnum and sniper ×3; rifle ×1.5, SMG ×1.25, shotgun ×1.2) and limb hits do 75%. Infection pods still die to any hit.
+- **Hit reactions:** any hit makes a form flinch and delays its next swing. Heavy hits (a close shotgun blast, magnum, sniper, melee, explosions) stagger and knock it back, and break off pounces, pins and whip grabs. Pure forms ignore everything except the heaviest hits. Shoot a combat form's blade arm enough and it tears off; armless, it hits for half as much.
+- **Feedback:** hit markers on the crosshair (white X for a hit, gold ringed X for a headshot, big red X for a kill), each with its own tick sound. The crosshair turns red over a Flood form inside your gun's range. Headshots burst sparks from the head. No damage numbers.
+- **Recoil:** each gun has its own camera kick, sideways wobble and recovery speed, and the viewmodel kicks back and climbs, then settles. Aiming down sights steadies both.
 
 ## Controls
 
@@ -68,7 +72,7 @@ Default bindings follow modern shooters (Call of Duty / Apex-style layouts).
 | Call for help | Z, T or middle mouse | View |
 | Pause | Esc / P | Start |
 
-- **Aiming** zooms in, slows your look and movement, and tightens your spread. Crouching also tightens spread and lowers your view.
+- **Aiming** zooms in, slows your look and movement, tightens your spread and steadies recoil. Go for heads: precision guns (pistol) reward headshots most. Crouching also tightens spread and lowers your view.
 - **Sprinting** stops you shooting. Firing, aiming, meleeing or reloading ends the sprint, and there's a short delay before the first shot.
 - **Controller extras:** stick deadzone and response curve, turn boost when the right stick is held at its edge, aim assist (slowdown over targets plus a snap when you pull LT), and rumble on firing and taking damage.
 - **Settings:** mouse sensitivity, stick look speed, ADS sensitivity, invert Y, aim assist, vibration and raw mouse input are on the title and pause screens, saved in this browser's local storage.

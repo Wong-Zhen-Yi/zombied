@@ -10,11 +10,20 @@ import {
   type Vec2,
 } from "./math";
 import { losClear, resolveCircleWalls, segmentHitsWall } from "./map";
+import {
+  bodyRadius,
+  LIMB_MULT,
+  rayHitInfected,
+  raySphereT,
+  torsoCenterY,
+  type ZoneHit,
+} from "./hitzones";
 import type {
   BulletTrace,
   Decal,
   FloatingText,
   Infected,
+  InfectedKind,
   Projectile,
   Rect,
   Survivor,
@@ -22,21 +31,34 @@ import type {
 import { WEAPONS } from "./weapons";
 import { createInfected, uid } from "./entities";
 
+export type HitKind = "hit" | "head" | "kill";
+
+/** A world-space flesh event for Effects (headshot pop, severed limb). */
+export interface Impact {
+  pos: { x: number; y: number; z: number };
+  kind: "head" | "sever";
+  life: number;
+}
+
 export interface CombatFx {
   traces: BulletTrace[];
   decals: Decal[];
   floats: FloatingText[];
   /** Player hit-marker flash timer. */
   hitMarker: number;
+  /** What the current hit marker shows: plain hit, headshot or kill. */
+  hitKind: HitKind;
+  impacts: Impact[];
 }
 
 export function createFx(): CombatFx {
-  return { traces: [], decals: [], floats: [], hitMarker: 0 };
+  return { traces: [], decals: [], floats: [], hitMarker: 0, hitKind: "hit", impacts: [] };
 }
 
 export function updateFx(fx: CombatFx, dt: number): void {
   for (const t of fx.traces) t.life -= dt;
   for (const d of fx.decals) d.life -= dt;
+  for (const i of fx.impacts) i.life -= dt;
   for (const f of fx.floats) {
     f.life -= dt;
     f.pos.y -= 18 * dt;
@@ -44,7 +66,18 @@ export function updateFx(fx: CombatFx, dt: number): void {
   fx.hitMarker = Math.max(0, fx.hitMarker - dt);
   fx.traces = fx.traces.filter((t) => t.life > 0);
   fx.decals = fx.decals.filter((d) => d.life > 0);
+  fx.impacts = fx.impacts.filter((i) => i.life > 0);
   fx.floats = fx.floats.filter((f) => f.life > 0);
+}
+
+const HIT_RANK: Record<HitKind, number> = { hit: 0, head: 1, kill: 2 };
+const HIT_TIME: Record<HitKind, number> = { hit: 0.12, head: 0.2, kill: 0.3 };
+
+/** Flash the player's hit marker; a stronger kind wins over a weaker one. */
+export function markHit(fx: CombatFx, kind: HitKind): void {
+  if (fx.hitMarker <= 0 || HIT_RANK[kind] >= HIT_RANK[fx.hitKind]) fx.hitKind = kind;
+  fx.hitMarker = Math.max(fx.hitMarker, HIT_TIME[fx.hitKind]);
+  sfx.hitMarker(kind);
 }
 
 export type FireAim =
@@ -55,6 +88,54 @@ export type FireAim =
       yaw: number;
       pitch: number;
     };
+
+type P3 = { x: number; y: number; z: number };
+
+/** Segment end for a shot from `origin` along yaw/pitch (Three.js YXZ look). */
+function shotEnd(origin: P3, yaw: number, pitch: number, range: number): P3 {
+  const cosP = Math.cos(pitch);
+  return {
+    x: origin.x - Math.sin(yaw) * cosP * range,
+    y: origin.y + Math.sin(pitch) * range,
+    z: origin.z - Math.cos(yaw) * cosP * range,
+  };
+}
+
+/** Fraction of the segment before it meets a wall (1 = clear). */
+function wallT(origin: P3, end: P3, walls: Rect[]): number {
+  const wallHit = segmentHitsWall(origin.x, origin.z, end.x, end.z, walls);
+  // Shots that pass above the wall tops carry on
+  if (wallHit.hit && origin.y + (end.y - origin.y) * wallHit.t > 120) return 1;
+  return wallHit.t;
+}
+
+function firstInfectedHit(
+  origin: P3,
+  end: P3,
+  infected: Infected[],
+  maxT: number,
+): { inf: Infected; hit: ZoneHit } | null {
+  let best: { inf: Infected; hit: ZoneHit } | null = null;
+  for (const inf of infected) {
+    if (inf.state === "dead" || inf.state === "exploded") continue;
+    const hit = rayHitInfected(origin, end, inf);
+    if (hit && hit.t < (best ? best.hit.t : maxT)) best = { inf, hit };
+  }
+  return best;
+}
+
+/** What the crosshair is on: the first Flood form within `range`, if any. */
+export function aimTarget(
+  origin: P3,
+  yaw: number,
+  pitch: number,
+  range: number,
+  walls: Rect[],
+  infected: Infected[],
+): { inf: Infected; hit: ZoneHit } | null {
+  const end = shotEnd(origin, yaw, pitch, range);
+  return firstInfectedHit(origin, end, infected, wallT(origin, end, walls));
+}
 
 /** Hitscan fire. Map uses XZ horizontal (pos.y → world Z). */
 export function tryFire(
@@ -106,22 +187,17 @@ export function tryFire(
       : { mode: "point", aim: aim as Vec2 };
 
   // Camera kick: a temporary offset that settles back, so sustained fire
-  // doesn't walk your aim up into the sky.
-  if (shooter.isPlayer && fireAim.mode === "fps") {
-    const kick =
-      shooter.weapon === "shotgun"
-        ? 0.045
-        : shooter.weapon === "sniper"
-          ? 0.06
-          : shooter.weapon === "magnum" || shooter.weapon === "pistol"
-            ? 0.022
-            : shooter.weapon === "br"
-              ? 0.024
-              : 0.009;
-    shooter.recoil = Math.min(0.12, shooter.recoil + kick);
+  // doesn't walk your aim up into the sky. Aiming steadies it a little.
+  if (shooter.isPlayer && fireAim.mode === "fps" && weapon.recoil) {
+    const steady = 1 - 0.3 * shooter.ads;
+    shooter.recoil = Math.min(0.14, shooter.recoil + weapon.recoil.pitch * steady);
+    shooter.recoilYaw = Math.max(
+      -0.05,
+      Math.min(0.05, shooter.recoilYaw + randRange(-1, 1) * weapon.recoil.yaw * steady),
+    );
   }
 
-  let origin: { x: number; y: number; z: number };
+  let origin: P3;
   let baseYaw: number;
   let basePitch: number;
 
@@ -134,7 +210,7 @@ export function tryFire(
     const dx = fireAim.aim.x - shooter.pos.x;
     const dz = fireAim.aim.y - shooter.pos.y;
     baseYaw = Math.atan2(-dx, -dz);
-    // Bots aim at the target's body height, not straight ahead at eye level
+    // Bots aim at centre mass, not straight ahead at eye level
     // (a level ray passed over every short Flood form).
     const target = infected.find(
       (i) =>
@@ -142,70 +218,24 @@ export function tryFire(
         i.state !== "exploded" &&
         Math.hypot(i.pos.x - fireAim.aim.x, i.pos.y - fireAim.aim.y) < 24,
     );
-    const aimY = target ? infectedHitCenterY(target) : 30;
+    const aimY = target ? torsoCenterY(target) : 30;
     basePitch = Math.atan2(aimY - origin.y, Math.max(1, Math.hypot(dx, dz)));
   }
 
-  let scoredHit = false;
+  // Damage per form this trigger pull, so a shotgun blast reacts as one hit
+  const struck = new Map<Infected, number>();
+  let headshot = false;
+  let killed = false;
   for (let p = 0; p < weapon.pellets; p++) {
     const yaw = baseYaw + randRange(-spread, spread);
     const pitch = basePitch + randRange(-spread * 0.45, spread * 0.45);
-    // Three.js camera forward with Euler(pitch, yaw, 0, 'YXZ')
-    const cosP = Math.cos(pitch);
-    const dir = {
-      x: -Math.sin(yaw) * cosP,
-      y: Math.sin(pitch),
-      z: -Math.cos(yaw) * cosP,
-    };
-    const end = {
-      x: origin.x + dir.x * weapon.range,
-      y: origin.y + dir.y * weapon.range,
-      z: origin.z + dir.z * weapon.range,
-    };
+    const end = shotEnd(origin, yaw, pitch, weapon.range);
+    let bestT = wallT(origin, end, walls);
 
-    // Horizontal wall test on XZ projection
-    const wallHit = segmentHitsWall(
-      origin.x,
-      origin.z,
-      end.x,
-      end.z,
-      walls,
-    );
-    let bestT = wallHit.t;
-    let hitPos = {
-      x: origin.x + dir.x * weapon.range * bestT,
-      y: origin.y + dir.y * weapon.range * bestT,
-      z: origin.z + dir.z * weapon.range * bestT,
-    };
-    // If wall hit, also reject if ray height is above walls
-    if (wallHit.hit && hitPos.y > 120) {
-      bestT = 1;
-      hitPos = { ...end };
-    }
+    const infHit = firstInfectedHit(origin, end, infected, bestT);
+    if (infHit) bestT = infHit.hit.t;
 
-    let hitInf: Infected | null = null;
     let hitSurv: Survivor | null = null;
-
-    for (const inf of infected) {
-      if (inf.state === "dead" || inf.state === "exploded") continue;
-      const chest = {
-        x: inf.pos.x,
-        y: infectedHitCenterY(inf),
-        z: inf.pos.y,
-      };
-      const t = raySphereT(origin, end, chest, infectedHitRadius(inf));
-      if (t !== null && t < bestT) {
-        bestT = t;
-        hitInf = inf;
-        hitSurv = null;
-        hitPos = {
-          x: origin.x + (end.x - origin.x) * t,
-          y: origin.y + (end.y - origin.y) * t,
-          z: origin.z + (end.z - origin.z) * t,
-        };
-      }
-    }
-
     if (friendlyFire) {
       for (const s of survivors) {
         if (s.id === shooter.id || s.state === "dead") continue;
@@ -214,23 +244,36 @@ export function tryFire(
         if (t !== null && t < bestT) {
           bestT = t;
           hitSurv = s;
-          hitInf = null;
-          hitPos = {
-            x: origin.x + (end.x - origin.x) * t,
-            y: origin.y + (end.y - origin.y) * t,
-            z: origin.z + (end.z - origin.z) * t,
-          };
         }
       }
     }
+    const hitPos = {
+      x: origin.x + (end.x - origin.x) * bestT,
+      y: origin.y + (end.y - origin.y) * bestT,
+      z: origin.z + (end.z - origin.z) * bestT,
+    };
 
     fx.traces.push({ from: { ...origin }, to: { ...hitPos }, life: 0.05 });
 
-    if (hitInf) {
-      infected.push(...damageInfected(hitInf, weapon.damage, fx, survivors));
-      scoredHit = true;
-    } else if (hitSurv) {
+    if (hitSurv) {
       damageSurvivor(hitSurv, Math.ceil(weapon.damage * 0.3), fx, "ff");
+    } else if (infHit) {
+      const { inf, hit } = infHit;
+      const mult =
+        hit.zone === "head"
+          ? weapon.headshotMult
+          : hit.zone === "torso"
+            ? 1
+            : LIMB_MULT;
+      const dmg = weapon.damage * mult;
+      if (hit.zone === "head" && inf.kind !== "infection") {
+        headshot = true;
+        fx.impacts.push({ pos: hit.point, kind: "head", life: 0.25 });
+      }
+      if (hit.sever) damageArm(inf, dmg, hit.point, fx);
+      infected.push(...damageInfected(inf, dmg, fx, survivors));
+      struck.set(inf, (struck.get(inf) ?? 0) + dmg);
+      if (isDown(inf)) killed = true;
     } else {
       fx.decals.push({
         pos: { x: hitPos.x, y: hitPos.z },
@@ -240,24 +283,95 @@ export function tryFire(
       });
     }
   }
-  if (scoredHit && shooter.isPlayer) {
-    fx.hitMarker = 0.12;
-    sfx.hitMarker();
+  for (const [inf, dmg] of struck) {
+    hitReact(inf, dmg, shooter.pos, survivors, !!weapon.heavy);
+  }
+  if (struck.size > 0 && shooter.isPlayer) {
+    markHit(fx, killed ? "kill" : headshot ? "head" : "hit");
   }
 }
 
-/** Hit-sphere centre height, matched to each form's model. */
-export function infectedHitCenterY(inf: Infected): number {
-  if (inf.kind === "pure") return 42;
-  // Spore body sits at ~1.2 × radius (blob) up to ~2.4 × radius (glow)
-  if (inf.kind === "infection") return Math.max(inf.radius, 7) * 1.4;
-  return 30;
+function isDown(inf: Infected): boolean {
+  return inf.state === "dead" || inf.state === "exploded";
 }
 
-/** Hit-sphere radius; spores get a generous one so they're fair to hit. */
-export function infectedHitRadius(inf: Infected): number {
-  if (inf.kind === "infection") return Math.max(inf.radius * 1.7, 12);
-  return inf.radius * 1.1;
+/** Single-shot damage that always staggers each form (heavy hit). */
+const POISE: Record<InfectedKind, number> = {
+  infection: 0,
+  combat: 45,
+  carrier: 70,
+  stalker: 70,
+  whip: 80,
+  ranged: 90,
+  pure: 420,
+};
+
+/**
+ * Hit reaction. Any hit flinches (delays the next swing); a heavy hit —
+ * big damage in one go, or a heavy weapon / melee — staggers, knocks the
+ * form back and breaks off pounces, pins and whips. Pure forms ignore
+ * everything short of a truly heavy hit.
+ */
+export function hitReact(
+  inf: Infected,
+  damage: number,
+  from: Vec2,
+  survivors: Survivor[],
+  forceHeavy = false,
+  knockPower = 1,
+): void {
+  if (inf.state === "dead" || inf.state === "exploded") return;
+  const heavy = damage >= POISE[inf.kind] || (forceHeavy && inf.kind !== "pure");
+  if (!heavy && inf.kind === "pure") return;
+  inf.attackCooldown = Math.max(inf.attackCooldown, heavy ? 0.6 : 0.25);
+  const dur = heavy ? (inf.kind === "pure" ? 0.35 : 0.55) : 0.14;
+  if (dur > inf.stagger) {
+    inf.stagger = dur;
+    inf.staggerMax = dur;
+  }
+  if (!heavy) {
+    if (inf.kind === "ranged" || inf.kind === "whip") {
+      inf.specialTimer = Math.max(inf.specialTimer, 0.35);
+    }
+    return;
+  }
+  const away = norm(sub(inf.pos, from));
+  const push =
+    (inf.kind === "pure" ? 90 : inf.kind === "carrier" ? 170 : 280) * knockPower;
+  inf.knock.x += away.x * push;
+  inf.knock.y += away.y * push;
+  if (inf.state === "pounce") {
+    inf.state = "chase";
+    inf.vel = v();
+    inf.specialTimer = Math.max(inf.specialTimer, 1.2);
+  } else if (inf.state === "pinning") {
+    releasePin(inf, survivors);
+    inf.specialTimer = Math.max(inf.specialTimer, 2);
+  } else if (inf.state === "tongue") {
+    releaseTongue(inf, survivors);
+  } else if (inf.state === "attack") {
+    inf.state = "chase";
+  }
+}
+
+/** Damage to a combat form's blade arm; enough of it tears the arm off. */
+function damageArm(inf: Infected, dmg: number, at: P3, fx: CombatFx): void {
+  if (inf.armLost || inf.kind !== "combat") return;
+  inf.armDamage += dmg;
+  if (inf.armDamage < inf.maxHp * 0.4) return;
+  inf.armLost = true;
+  fx.impacts.push({ pos: { ...at }, kind: "sever", life: 0.25 });
+  fx.decals.push({ pos: { x: at.x, y: at.z }, life: 6, color: "#4a6a28", radius: 10 });
+}
+
+/** Height to aim at for centre mass (bots, aim assist). */
+export function infectedAimY(inf: Infected): number {
+  return torsoCenterY(inf);
+}
+
+/** Aim-assist window radius for the whole form. */
+export function infectedAimRadius(inf: Infected): number {
+  return bodyRadius(inf);
 }
 
 /** Is this survivor held by a small infection spore (which they can fight off)? */
@@ -284,8 +398,7 @@ export function shove(
     survivor.shoveCooldown = 0.85;
     if (survivor.isPlayer) {
       sfx.shove();
-      fx.hitMarker = 0.14;
-      sfx.hitMarker();
+      markHit(fx, "kill");
     }
     infected.push(...damageInfected(spore, Math.max(WEAPONS.melee.damage, spore.hp), fx, survivors));
     return;
@@ -345,11 +458,12 @@ export function shove(
     const meleeDmg = WEAPONS.melee.damage;
     infected.push(...damageInfected(inf, meleeDmg, fx, survivors));
     if (survivor.isPlayer) {
-      fx.hitMarker = 0.14;
-      sfx.hitMarker();
+      markHit(fx, isDown(inf) ? "kill" : "hit");
     }
-    inf.pos.x += nd.x * 56;
-    inf.pos.y += nd.y * 56;
+    // Melee always staggers and knocks back (pure forms just get shoved)
+    hitReact(inf, meleeDmg, survivor.pos, survivors, true, 1.3);
+    inf.pos.x += nd.x * 24;
+    inf.pos.y += nd.y * 24;
     inf.attackCooldown = Math.max(inf.attackCooldown, 0.7);
     if (inf.state === "pounce") {
       inf.state = "chase";
@@ -392,15 +506,12 @@ export function damageInfected(
   survivors: Survivor[],
 ): Infected[] {
   if (inf.state === "dead" || inf.state === "exploded") return [];
+  // Infection forms are one-hit pods, whatever hits them
+  if (inf.kind === "infection") amount = Math.max(amount, inf.hp);
   inf.hp -= amount;
   inf.alerted = true;
   sfx.hit();
-  fx.floats.push({
-    pos: v(inf.pos.x, inf.pos.y - inf.radius),
-    text: `${Math.round(amount)}`,
-    life: 0.5,
-    color: "#ffe08a",
-  });
+  // No per-hit damage numbers: the hit marker and headshot pop say enough
   fx.decals.push({
     pos: { ...inf.pos },
     life: 0.35,
@@ -735,31 +846,6 @@ export function releaseTongue(inf: Infected, survivors: Survivor[]): void {
   inf.specialTimer = 3;
 }
 
-function raySphereT(
-  from: { x: number; y: number; z: number },
-  to: { x: number; y: number; z: number },
-  center: { x: number; y: number; z: number },
-  radius: number,
-): number | null {
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  const dz = to.z - from.z;
-  const fx = from.x - center.x;
-  const fy = from.y - center.y;
-  const fz = from.z - center.z;
-  const a = dx * dx + dy * dy + dz * dz;
-  const b = 2 * (fx * dx + fy * dy + fz * dz);
-  const c = fx * fx + fy * fy + fz * fz - radius * radius;
-  let disc = b * b - 4 * a * c;
-  if (disc < 0 || a === 0) return null;
-  disc = Math.sqrt(disc);
-  const t1 = (-b - disc) / (2 * a);
-  const t2 = (-b + disc) / (2 * a);
-  if (t1 >= 0 && t1 <= 1) return t1;
-  if (t2 >= 0 && t2 <= 1) return t2;
-  return null;
-}
-
 export function applyExplosion(
   pos: Vec2,
   radius: number,
@@ -783,6 +869,7 @@ export function applyExplosion(
     if (d < radius + inf.radius) {
       const falloff = 1 - d / (radius + inf.radius);
       born.push(...damageInfected(inf, damage * falloff, fx, survivors));
+      hitReact(inf, damage * falloff, pos, survivors, !fire, 1.5);
     }
   }
   infected.push(...born);

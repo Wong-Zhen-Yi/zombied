@@ -71,6 +71,25 @@ export interface WeaponDef {
   bloomPerShot?: number;
   /** Max extra bloom from sustained fire. */
   bloomMax?: number;
+  /** Damage multiplier on a head-zone hit (precision guns are high). */
+  headshotMult: number;
+  /** Always staggers what it hits, whatever the damage (magnum, sniper). */
+  heavy?: boolean;
+  /** Per-shot recoil feel (player only). */
+  recoil?: WeaponRecoil;
+}
+
+export interface WeaponRecoil {
+  /** Camera pitch kick per shot (radians). */
+  pitch: number;
+  /** Random camera yaw kick per shot, ± (radians). */
+  yaw: number;
+  /** How fast the camera settles back (per second). */
+  recover: number;
+  /** Viewmodel push-back per shot (world units). */
+  push: number;
+  /** Viewmodel muzzle climb per shot (radians). */
+  climb: number;
 }
 
 export interface Survivor {
@@ -120,6 +139,8 @@ export interface Survivor {
   stash: Partial<Record<WeaponId, { mag: number; reserve: number }>>;
   /** Camera kick from firing (radians, decays back to 0). */
   recoil: number;
+  /** Horizontal camera kick from firing (radians, decays back to 0). */
+  recoilYaw: number;
   /** Aim-down-sights blend, 0 (hip) – 1 (fully aimed). Player only. */
   ads: number;
   /** Crouch blend, 0 (standing) – 1 (crouched). Player only. */
@@ -163,6 +184,16 @@ export interface Infected {
   tongueLength: number;
   alerted: boolean;
   wanderTarget: Vec2 | null;
+  /** Seconds left reeling from a hit: no attacks, little or no movement. */
+  stagger: number;
+  /** Length of the current stagger (for animation). */
+  staggerMax: number;
+  /** Knockback velocity, decays quickly. */
+  knock: Vec2;
+  /** Combat form has had its blade arm shot off. */
+  armLost: boolean;
+  /** Damage taken on the severable arm so far. */
+  armDamage: number;
 }
 
 export interface Pickup {

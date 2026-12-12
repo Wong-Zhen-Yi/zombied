@@ -14,6 +14,8 @@ class Sfx {
   /** Rate-limit spammy loops (bot SMG, hit spam, etc.). */
   private lastShotAt = 0;
   private lastHitAt = 0;
+  private lastMarkerAt = 0;
+  private lastMarkerKind = "";
 
   unlock(): void {
     const ctx = this.ensure();
@@ -174,10 +176,22 @@ class Sfx {
     this.noise(0.04, "white", 0.2, 4000);
   }
 
-  /** Halo-style red X hit confirmation. */
-  hitMarker(): void {
-    this.tone(1400, 0.025, "square", 0.16, 900);
-    this.tone(1900, 0.02, "triangle", 0.1, 1200);
+  /** Hit-marker tick: plain hit, brighter ping on a headshot, heavier on a kill. */
+  hitMarker(kind: "hit" | "head" | "kill" = "hit"): void {
+    const t = performance.now();
+    // Shotgun pellets and bursts land together: one tick, the strongest kind
+    if (t - this.lastMarkerAt < 45 && kind === this.lastMarkerKind) return;
+    this.lastMarkerAt = t;
+    this.lastMarkerKind = kind;
+    if (kind === "head") {
+      this.tone(2400, 0.035, "triangle", 0.2, 2100);
+      this.tone(3200, 0.05, "sine", 0.12, 2900);
+    } else if (kind === "kill") {
+      this.tone(1500, 0.03, "square", 0.16, 1000);
+      this.tone(520, 0.09, "triangle", 0.22, 300);
+    } else {
+      this.tone(1400, 0.025, "square", 0.14, 900);
+    }
   }
 
   /** Energy shield absorbing a hit. */

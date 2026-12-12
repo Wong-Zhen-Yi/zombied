@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { CombatFx } from "./combat";
+import type { CombatFx, Impact } from "./combat";
 import { glowTexture, splatTexture } from "./textures";
 import type { BulletTrace, Decal } from "./types";
 
@@ -145,6 +145,7 @@ export class Effects {
   private blastLight = new THREE.PointLight(0xff8a30, 0, 520, 1);
   private flash: THREE.Sprite;
   private flashTime = 0;
+  private impactsSeen = new WeakSet<Impact>();
   private blastTime = 0;
   private from = new THREE.Vector3();
   private to = new THREE.Vector3();
@@ -183,6 +184,7 @@ export class Effects {
   update(fx: CombatFx, dt: number, eye: THREE.Vector3, muzzle: THREE.Vector3 | null): void {
     this.updateTracers(fx.traces, eye, muzzle);
     this.updateDecals(fx.decals, dt);
+    this.updateImpacts(fx.impacts);
 
     // Test before decrementing so a flash survives at least one slow frame
     this.flash.visible = this.flashTime > 0;
@@ -231,6 +233,22 @@ export class Effects {
         this.matter.emit(this.to, { count: 3, color: 0x9a8c78, speed: 16, size: 11, life: 0.4 });
       }
       (mesh.material as THREE.MeshBasicMaterial).opacity = Math.min(0.8, t.life * 14);
+    }
+  }
+
+  /** Headshot pop (bright spark ring + spore mist) and severed-limb gore. */
+  private updateImpacts(impacts: Impact[]): void {
+    for (const i of impacts) {
+      if (this.impactsSeen.has(i)) continue;
+      this.impactsSeen.add(i);
+      const at = this.from.set(i.pos.x, i.pos.y, i.pos.z);
+      if (i.kind === "head") {
+        this.glow.emit(at, { count: 16, color: 0xfff0a0, boost: 3.5, speed: 90, size: 6, life: 0.22 });
+        this.matter.emit(at, { count: 10, color: 0x8fbf4a, speed: 45, size: 9, life: 0.5, gravity: 200 });
+      } else {
+        this.matter.emit(at, { count: 16, color: 0x56703c, speed: 70, size: 11, life: 0.8, gravity: 320 });
+        this.glow.emit(at, { count: 6, color: 0x90d040, boost: 1.5, speed: 40, size: 6, life: 0.3 });
+      }
     }
   }
 

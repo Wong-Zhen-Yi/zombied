@@ -114,6 +114,7 @@ export function updateInfectedAi(
     if (inf.state === "dead" || inf.state === "exploded") continue;
     inf.attackCooldown = Math.max(0, inf.attackCooldown - dt);
     inf.specialTimer = Math.max(0, inf.specialTimer - dt);
+    inf.stagger = Math.max(0, inf.stagger - dt);
 
     // Infection form latched onto a host — flood biomass into them
     if (inf.state === "pinning" && inf.targetId) {
@@ -211,6 +212,24 @@ export function updateInfectedAi(
       }
       continue;
     }
+
+    // Reeling from a hit: slide with the knockback, no moves or attacks
+    if (inf.stagger > 0) {
+      inf.pos.x += inf.knock.x * dt;
+      inf.pos.y += inf.knock.y * dt;
+      const resolved = resolveCircleWalls(inf.pos.x, inf.pos.y, inf.radius, walls);
+      inf.pos.x = resolved.x;
+      inf.pos.y = resolved.y;
+      const decay = Math.max(0, 1 - dt * 7);
+      inf.knock.x *= decay;
+      inf.knock.y *= decay;
+      inf.vel.x = inf.knock.x;
+      inf.vel.y = inf.knock.y;
+      if (inf.state === "attack") inf.state = "chase";
+      continue;
+    }
+    inf.knock.x = 0;
+    inf.knock.y = 0;
 
     // Acquire target — spore-marked hosts are highest priority
     let target: Survivor | null = null;
@@ -359,9 +378,10 @@ export function updateInfectedAi(
         if (converted) born.push(converted);
         inf.attackCooldown = 0.4;
       } else if (inf.kind === "combat") {
-        damageSurvivor(target, 6, fx, "combat");
-        addInfection(target, 3, fx);
-        inf.attackCooldown = 0.55;
+        // Without its blade arm it can only flail with the tendril
+        damageSurvivor(target, inf.armLost ? 3 : 6, fx, "combat");
+        addInfection(target, inf.armLost ? 1 : 3, fx);
+        inf.attackCooldown = inf.armLost ? 0.8 : 0.55;
       } else if (inf.kind === "stalker") {
         damageSurvivor(target, 11, fx, "stalker");
         addInfection(target, 4, fx);
