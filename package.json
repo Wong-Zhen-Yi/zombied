@@ -11,7 +11,8 @@
     "prototype:rebuild": "vite --open /src/infected-rebuild.html",
     "verify": "npm run build",
     "bake:combatform": "node scripts/bake-combatform.ts",
-    "start": "vite --host 127.0.0.1 --port 5173"
+    "start": "vite --host 127.0.0.1 --port 5173",
+    "export:unreal": "node scripts/export-unreal.mjs"
   },
   "devDependencies": {
     "@types/three": "^0.187.0",

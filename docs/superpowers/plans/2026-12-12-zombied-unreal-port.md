@@ -25,6 +25,10 @@
 
 ---
 
+**Settled at kickoff (2026-12-12):** D1 is now a **Linux** editor (UE 5.9.0) with `zombied-unreal.sh`; Windows comes later. D2–D6 as recommended. Differences from the tasks below: the export bridge is a Node script (`npm run export:unreal -- <dir>`) rather than a browser page, the C++ project was written from scratch instead of the First Person template, and weapon stats are read from `Data/weapons.json` at runtime.
+
+---
+
 ## Units and coordinates
 
 The TS game uses a map plane `(x, y)` plus a separate height `elev`; Three.js draws it as `{x, y=height, z=mapY}`. Unreal is left-handed and Z-up, in centimetres.

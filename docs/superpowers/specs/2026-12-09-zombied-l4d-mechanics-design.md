@@ -11,6 +11,7 @@ Ship a browser playable Left 4 Dead–style **mechanics** prototype. Graphics st
 
 1. **Viewpoint: 3D first-person shooter.** The game **must** be a 3D FPS (camera at eye height, mouse look, WASD move, shoot down the view ray). Top-down / isometric / third-person are **out of scope** and must not ship as the play mode.
 2. **Browser-native.** Runs in a modern desktop browser via a local Vite app. No native install.
+   - *Amended 2026-12-12:* this applies to the TypeScript build only. The Unreal Engine port in the separate `zombied-unreal` repo is a native app.
 3. **Mechanics over presentation.** Placeholder meshes and colors only. No polished art, animations, or audio required for v1.
 4. **L4D core fantasy.** Survive a campaign stretch with teammates against commons, specials, and a paced Director.
 
