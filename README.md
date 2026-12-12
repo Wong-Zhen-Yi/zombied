@@ -71,8 +71,8 @@ Default bindings follow modern shooters (Call of Duty / Apex-style layouts).
 - **Aiming** zooms in, slows your look and movement, and tightens your spread. Crouching also tightens spread and lowers your view.
 - **Sprinting** stops you shooting. Firing, aiming, meleeing or reloading ends the sprint, and there's a short delay before the first shot.
 - **Controller extras:** stick deadzone and response curve, turn boost when the right stick is held at its edge, aim assist (slowdown over targets plus a snap when you pull LT), and rumble on firing and taking damage.
-- **Settings:** mouse sensitivity, stick look speed, ADS sensitivity, invert Y, aim assist and vibration are on the title and pause screens, saved in this browser's local storage.
-- **Mouse spikes:** single mouse jumps over 180 px are ignored. Remote-desktop links can report those when the cursor re-centres, which shows up as the camera spinning.
+- **Settings:** mouse sensitivity, stick look speed, ADS sensitivity, invert Y, aim assist, vibration and raw mouse input are on the title and pause screens, saved in this browser's local storage.
+- **Mouse spikes:** a mouse jump that is both large and far bigger than the motion just before it is ignored, as is the first 0.1 s after capturing the mouse. Remote-desktop links can report such jumps when the cursor re-centres, which shows up as the camera spinning. If it still spins, try turning off **Raw mouse input**, or open the game with `?mouselog` to log mouse events to the console. See [`docs/remote-mouse-spikes.md`](docs/remote-mouse-spikes.md).
 
 If an infection spore latches onto you, look down and shoot it or melee it to kill it. Larger Flood pins still need a teammate.
 

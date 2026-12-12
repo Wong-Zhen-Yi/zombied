@@ -74,6 +74,7 @@ export function bindHud(game: Game): void {
   const invertInput = document.getElementById("invert-y") as HTMLInputElement;
   const assistInput = document.getElementById("aim-assist") as HTMLInputElement;
   const vibInput = document.getElementById("vibration") as HTMLInputElement;
+  const rawInput = document.getElementById("raw-mouse") as HTMLInputElement;
   const st = game.input.settings;
   // Slider 1–100 maps to 0.0002–0.006 rad/px; 25 ≈ default 0.0015
   sensInput.value = String(Math.round(((st.mouseSens - 0.0002) / 0.0058) * 99 + 1));
@@ -85,6 +86,7 @@ export function bindHud(game: Game): void {
   invertInput.checked = st.invertY;
   assistInput.checked = st.aimAssist;
   vibInput.checked = st.vibration;
+  rawInput.checked = st.rawMouse;
   const save = () => game.input.saveSettings();
   sensInput.addEventListener("input", () => {
     st.mouseSens = 0.0002 + ((Number(sensInput.value) - 1) / 99) * 0.0058;
@@ -111,6 +113,11 @@ export function bindHud(game: Game): void {
   });
   vibInput.addEventListener("change", () => {
     st.vibration = vibInput.checked;
+    save();
+  });
+  rawInput.addEventListener("change", () => {
+    // Takes effect the next time the mouse is captured.
+    st.rawMouse = rawInput.checked;
     save();
   });
 
