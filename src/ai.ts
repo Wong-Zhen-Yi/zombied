@@ -55,7 +55,7 @@ function floodEye(inf: Infected) {
 }
 
 /** Can this survivor see this form (3D, eye to body)? */
-function seesForm(s: Survivor, inf: Infected, world: World): boolean {
+export function seesForm(s: Survivor, inf: Infected, world: World): boolean {
   return world.los(bodyPoint(s, 52), bodyPoint(inf, FLOOD_HEIGHT[inf.kind] * 0.55));
 }
 
@@ -576,7 +576,7 @@ function heldRank(bot: Survivor): number {
 }
 
 /** A better gun lying close by (and near the player, so bots don't stray). */
-function wantedGun(bot: Survivor, pickups: Pickup[], player: Survivor | undefined): Pickup | null {
+export function wantedGun(bot: Survivor, pickups: Pickup[], player: Survivor | undefined): Pickup | null {
   // Judge against the primary, even while the pistol is out
   const other = otherGun(bot);
   let primaryRank = heldRank(bot);
@@ -872,7 +872,7 @@ export function updateSurvivorBots(
  * Bots lob a grenade into a pack of Flood (or stick a plasma on a big form)
  * when it is far enough away and no survivor is near the blast.
  */
-function botGrenade(
+export function botGrenade(
   bot: Survivor,
   target: Infected,
   d: number,

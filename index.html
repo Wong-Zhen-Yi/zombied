@@ -29,6 +29,7 @@
               <li><kbd>1–4</kbd>/<kbd>Wheel</kbd> Weapons</li>
               <li><kbd>G</kbd> Pipe bomb · <kbd>Q</kbd> Molotov</li>
               <li><kbd>H</kbd> Medkit · <kbd>X</kbd> Pills · <kbd>Z</kbd> Call help</li>
+              <li><kbd>B</kbd> AI takeover (toggle)</li>
               <li><kbd>Esc</kbd> Pause</li>
             </ul>
             <ul class="controls">
@@ -66,6 +67,7 @@
           <div id="settings-pause"></div>
           <div class="pause-actions">
             <button id="resume-btn" type="button">Resume</button>
+            <button id="takeover-btn" type="button" class="secondary" aria-pressed="false">AI takeover: off</button>
             <button id="quit-btn" type="button" class="secondary">Restart</button>
           </div>
           <p class="hint">Esc / Start to resume</p>
@@ -85,6 +87,7 @@
       <div id="hud" class="hidden">
         <div id="hurt-vignette" aria-hidden="true"></div>
         <div id="click-lock" class="hidden">Click to capture mouse</div>
+        <div id="takeover-banner" class="hidden" role="status">AI takeover · <kbd>B</kbd> to take control</div>
         <div id="pressure" title="Director pressure">
           <div class="pressure-label">
             <span id="pressure-phase">CALM</span>

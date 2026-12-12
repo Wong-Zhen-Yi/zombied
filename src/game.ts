@@ -1,4 +1,5 @@
 import { updateInfectedAi, updateSurvivorBots } from "./ai";
+import { createAutopilot, updateAutopilot } from "./autopilot";
 import { sfx } from "./audio";
 import { Callouts } from "./callouts";
 import { FloodVoices } from "./floodvoice";
@@ -119,6 +120,9 @@ export class Game {
   private scopeKnocked = false;
   /** Use held on a one-handed gun: tap swaps, a long hold dual-wields. */
   private gunHold: { id: string; t: number } | null = null;
+  /** AI takeover: the player's survivor is driven by the autopilot. */
+  autopilot = false;
+  private pilot = createAutopilot();
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -161,6 +165,7 @@ export class Game {
     this.aimOnEnemy = false;
     this.scopeKnocked = false;
     this.gunHold = null;
+    this.pilot = createAutopilot();
     this.callouts.reset();
     this.floodVoices.reset();
     music.start();
@@ -190,6 +195,7 @@ export class Game {
       this.input.endFrame();
       return;
     }
+    if (this.input.pressed("takeover")) this.toggleAutopilot();
 
     const world = this.level.world;
     const player = this.survivors.find((s) => s.isPlayer)!;
@@ -242,8 +248,12 @@ export class Game {
       }
     }
 
-    this.handlePlayer(player, world, dt);
-    this.handleInteract(player, dt);
+    if (this.autopilot) {
+      this.driveAutopilot(player, dt);
+    } else {
+      this.handlePlayer(player, world, dt);
+      this.handleInteract(player, dt);
+    }
     this.useContext = this.prompt !== "";
 
     // Rumble when the player takes damage
@@ -279,7 +289,7 @@ export class Game {
         s.reviveProgress = 0;
         continue;
       }
-      if (reviver.isPlayer && !this.useHeld()) {
+      if (reviver.isPlayer && !this.autopilot && !this.useHeld()) {
         s.beingRevivedBy = null;
         s.reviveProgress = 0;
         continue;
@@ -373,6 +383,68 @@ export class Game {
       this.input.pressed("reload") ||
       (this.input.pressed("useOrReload") && !this.useContext)
     );
+  }
+
+  /** Hand the player's survivor to the AI, or take it back. */
+  toggleAutopilot(on = !this.autopilot): void {
+    if (on === this.autopilot) return;
+    this.autopilot = on;
+    this.pilot = createAutopilot();
+    this.crouchToggled = false;
+    this.sprintLatch = false;
+    this.sprinting = false;
+    this.sprintOut = 0;
+    this.gunHold = null;
+    this.prompt = "";
+    const player = this.survivors.find((s) => s.isPlayer);
+    if (!player) return;
+    if (!on) {
+      // Don't carry a revive the AI was doing into manual play
+      for (const s of this.survivors) {
+        if (s.beingRevivedBy === player.id) {
+          s.beingRevivedBy = null;
+          s.reviveProgress = 0;
+        }
+      }
+    }
+    if (this.phase !== "playing") return;
+    this.fx.floats.push({
+      pos: v(player.pos.x, player.pos.y - 30),
+      text: on ? "AI TAKEOVER" : "YOU HAVE CONTROL",
+      life: 1.4,
+      color: on ? "#8fd0ff" : "#7dcea0",
+    });
+    sfx.uiClick();
+  }
+
+  /** One frame of AI takeover for the player's survivor. */
+  private driveAutopilot(player: Survivor, dt: number): void {
+    this.prompt = "";
+    const fired = updateAutopilot(
+      player,
+      this.pilot,
+      {
+        survivors: this.survivors,
+        infected: this.infected,
+        world: this.level.world,
+        level: this.level,
+        director: this.director,
+        projectiles: this.projectiles,
+        fx: this.fx,
+      },
+      EYE_HEIGHT,
+      dt,
+    );
+    if (player.state === "alive") this.walkOverPickups(player);
+    if (player.state !== "dead") {
+      this.view.setLook(player.facing + player.recoilYaw, player.pitch + player.recoil);
+    }
+    const eyeY = player.elev + EYE_HEIGHT - player.crouch * CROUCH_DROP;
+    this.aimOnEnemy = this.checkAimOnEnemy(player, eyeY);
+    if (fired) {
+      const r = RUMBLE[player.weapon] ?? [0.2, 0.3, 60];
+      this.input.rumble(r[0] * 0.5, r[1] * 0.5, r[2]);
+    }
   }
 
   pause(): void {
@@ -715,22 +787,16 @@ export class Game {
     }
   }
 
-  handleInteract(player: Survivor, dt: number): void {
-    this.prompt = "";
-    if (player.state !== "alive") {
-      this.gunHold = null;
-      return;
-    }
-    if (player.pinnedBy || player.smokedBy) return;
-    const pickups = this.level.pickups;
+  /** In reach of the survivor's hands (not through a floor or a wall). */
+  private canReach(player: Survivor, pos: Vec2, elev: number, height = 8): boolean {
+    return Math.abs(elev - player.elev) < REACH_HEIGHT &&
+      this.level.world.los(bodyPoint(player, 34), { x: pos.x, y: elev + height, z: pos.y });
+  }
 
-    const world = this.level.world;
-    const canReach = (pos: Vec2, elev: number, height = 8) =>
-      Math.abs(elev - player.elev) < REACH_HEIGHT &&
-      world.los(bodyPoint(player, 34), { x: pos.x, y: elev + height, z: pos.y });
-    // Walk-over pickups (Halo): grenades, and spare rounds from guns you carry
-    for (const p of pickups) {
-      if (p.taken || dist(player.pos, p.pos) > WALK_PICKUP || !canReach(p.pos, p.elev)) continue;
+  /** Walk-over pickups (Halo): grenades, and spare rounds from guns you carry. */
+  private walkOverPickups(player: Survivor): void {
+    for (const p of this.level.pickups) {
+      if (p.taken || dist(player.pos, p.pos) > WALK_PICKUP || !this.canReach(player, p.pos, p.elev)) continue;
       if (p.kind === "frag" || p.kind === "plasma") {
         const room = GRENADE_MAX[p.kind] - grenadeCount(player, p.kind);
         if (room > 0) {
@@ -742,6 +808,19 @@ export class Game {
         if (takeAmmoFrom(player, p)) sfx.pickup();
       }
     }
+  }
+
+  handleInteract(player: Survivor, dt: number): void {
+    this.prompt = "";
+    if (player.state !== "alive") {
+      this.gunHold = null;
+      return;
+    }
+    if (player.pinnedBy || player.smokedBy) return;
+    const pickups = this.level.pickups;
+
+    this.walkOverPickups(player);
+    const canReach = (pos: Vec2, elev: number, height = 8) => this.canReach(player, pos, elev, height);
 
     const downed = this.survivors.find(
       (s) =>
@@ -902,6 +981,7 @@ export class Game {
       finaleActive: this.director?.finaleActive ?? false,
       phase: this.phase,
       pointerLocked: this.input.controlling,
+      autopilot: this.autopilot,
       device: this.input.lastDevice,
       ads: player?.ads ?? 0,
       hitMarker: this.fx.hitMarker,

@@ -76,6 +76,8 @@ export function bindHud(game: Game): void {
   const settingsPause = document.getElementById("settings-pause")!;
   const pauseScreen = document.getElementById("pause-screen")!;
   const resumeBtn = document.getElementById("resume-btn")!;
+  const takeoverBtn = document.getElementById("takeover-btn")!;
+  const takeoverBanner = document.getElementById("takeover-banner")!;
   const quitBtn = document.getElementById("quit-btn")!;
   const sensInput = document.getElementById("sens") as HTMLInputElement;
   const sensVal = document.getElementById("sens-val")!;
@@ -175,6 +177,10 @@ export function bindHud(game: Game): void {
     sfx.uiClick();
     game.resume();
   });
+  takeoverBtn.addEventListener("click", () => {
+    sfx.uiClick();
+    game.toggleAutopilot();
+  });
   quitBtn.addEventListener("click", () => {
     sfx.uiClick();
     game.start();
@@ -209,6 +215,9 @@ export function bindHud(game: Game): void {
     if (settingsEl.parentElement !== home) home.appendChild(settingsEl);
     pauseScreen.classList.toggle("hidden", data.phase !== "paused");
     crosshair.classList.toggle("ads", (data.ads ?? 0) > 0.5);
+    takeoverBtn.textContent = `AI takeover: ${data.autopilot ? "on" : "off"}`;
+    takeoverBtn.setAttribute("aria-pressed", String(data.autopilot));
+    takeoverBanner.classList.toggle("hidden", !data.autopilot || data.phase !== "playing");
 
     if (data.phase === "paused") {
       titleScreen.classList.add("hidden");
@@ -235,7 +244,7 @@ export function bindHud(game: Game): void {
       crosshair.classList.remove("hidden");
       titleScreen.classList.add("hidden");
       endScreen.classList.add("hidden");
-      if (data.pointerLocked) clickLock.classList.add("hidden");
+      if (data.pointerLocked || data.autopilot) clickLock.classList.add("hidden");
       else clickLock.classList.remove("hidden");
     }
 

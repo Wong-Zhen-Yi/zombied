@@ -620,6 +620,21 @@ function outskirtsNav(): NavPoint[] {
     p(6000, 960),
   ];
 }
+/**
+ * The street-level course from the start saferoom to the end saferoom, in
+ * order (courtyards → underpass → hotel lobby → beach → tunnel). The AI
+ * takeover leads the squad along it; the waypoint graph handles the short
+ * hops between neighbouring points.
+ */
+export const OUTSKIRTS_ROUTE: readonly NavPoint[] = [
+  [423, 960], [730, 860], [1040, 860], [1320, 935], [1540, 900], [1700, 855],
+  [1840, 1000], [2300, 1010], [2580, 1000], [2850, 1010], [3300, 960], [3640, 924],
+  [3740, 924], [3950, 1000], [3990, 1165], [3940, 1190], [3940, 1435], [3950, 1650],
+  [3950, 1785], [3995, 1950], [4250, 1820], [4560, 1790], [4890, 1780], [5040, 1830],
+  [5260, 1810], [5350, 1490], [5350, 1290], [5260, 1280], [5260, 1160], [5250, 1020],
+  [5520, 1040], [5800, 1030], [5880, 1030], [6000, 960], [6030, 980],
+].map(([x, y]) => ({ x: x!, y: y!, elev: 0 }));
+
 export function pointInRect(x: number, y: number, r: Rect): boolean {
   return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 }
