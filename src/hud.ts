@@ -171,7 +171,7 @@ export function bindHud(game: Game): void {
   };
   // Esc releases the mouse → pause (on a controller there's nothing to release)
   game.input.onLockLost = () => {
-    if (game.input.lastDevice === "mouse") game.pause();
+    if (!game.autopilot && game.input.lastDevice === "mouse") game.pause();
   };
   resumeBtn.addEventListener("click", () => {
     sfx.uiClick();
@@ -194,7 +194,6 @@ export function bindHud(game: Game): void {
     endScreen.classList.add("hidden");
     hud.classList.remove("hidden");
     crosshair.classList.remove("hidden");
-    game.input.requestLock();
   });
 
   restartBtn.addEventListener("click", () => {
@@ -204,7 +203,6 @@ export function bindHud(game: Game): void {
     endScreen.classList.add("hidden");
     hud.classList.remove("hidden");
     crosshair.classList.remove("hidden");
-    game.input.requestLock();
   });
 
   function tick(): void {

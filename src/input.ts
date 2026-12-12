@@ -244,7 +244,7 @@ export class Input {
   /** Delta of the previous event if it was dropped as a spike, else null. */
   private lastSpike: { dx: number; dy: number } | null = null;
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, private readonly canCaptureMouse: () => boolean) {
     this.canvas = canvas;
 
     window.addEventListener("keydown", (e) => {
@@ -386,7 +386,7 @@ export class Input {
   }
 
   requestLock(): void {
-    if (this.pointerLocked) return;
+    if (this.pointerLocked || !this.canCaptureMouse()) return;
     // Raw (unaccelerated) movement where supported; fall back to plain lock.
     const el = this.canvas as HTMLCanvasElement & {
       requestPointerLock(opts?: { unadjustedMovement?: boolean }): Promise<void> | void;
@@ -404,6 +404,7 @@ export class Input {
       const p = el.requestPointerLock({ unadjustedMovement: true });
       if (p && typeof p.catch === "function") {
         p.catch(() => {
+          if (!this.canCaptureMouse()) return;
           try {
             const q = el.requestPointerLock();
             if (q && typeof q.catch === "function") q.catch(() => {});

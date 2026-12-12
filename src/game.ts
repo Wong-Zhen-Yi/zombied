@@ -127,7 +127,7 @@ export class Game {
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.view = new View3D(canvas);
-    this.input = new Input(canvas);
+    this.input = new Input(canvas, () => this.phase === "playing" && !this.autopilot);
     window.addEventListener("resize", () => this.view.resize());
   }
 
@@ -165,6 +165,7 @@ export class Game {
     this.aimOnEnemy = false;
     this.scopeKnocked = false;
     this.gunHold = null;
+    this.autopilot = true;
     this.pilot = createAutopilot();
     this.callouts.reset();
     this.floodVoices.reset();
@@ -172,7 +173,7 @@ export class Game {
     // The button that started the game mustn't also pause or jump
     this.input.consume("pause");
     this.input.consume("jump");
-    this.input.requestLock();
+    this.input.exitLock();
   }
 
   update(dt: number): void {
@@ -389,6 +390,7 @@ export class Game {
   toggleAutopilot(on = !this.autopilot): void {
     if (on === this.autopilot) return;
     this.autopilot = on;
+    if (on) this.input.exitLock();
     this.pilot = createAutopilot();
     this.crouchToggled = false;
     this.sprintLatch = false;
