@@ -150,6 +150,8 @@ export class Effects {
   private from = new THREE.Vector3();
   private to = new THREE.Vector3();
   private scene: THREE.Scene;
+  /** View-only splats left by flung parasite parts. */
+  private splats: { mesh: THREE.Mesh; life: number }[] = [];
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -178,6 +180,34 @@ export class Effects {
   }
 
   /**
+   * Parasite gore: a spray of ichor and spores, and (when `ground` is given) a fading splat.
+   * Used when parts are torn off or land.
+   */
+  gib(at: THREE.Vector3, ground: number | null, size: number): void {
+    this.matter.emit(at, { count: Math.round(6 + size), color: 0x5d6a32, speed: 30 + size * 3, size: 7 + size * 0.4, life: 0.7, gravity: 300 });
+    this.matter.emit(at, { count: Math.round(3 + size * 0.5), color: 0x6e3f58, speed: 25 + size * 2, size: 6, life: 0.6, gravity: 280 });
+    this.glow.emit(at, { count: Math.round(3 + size * 0.4), color: 0x9ce048, boost: 1.6, speed: 35, size: 5, life: 0.35 });
+    if (ground === null) return;
+    if (this.splats.length > 24) this.removeSplat(0);
+    const mesh = new THREE.Mesh(this.decalGeo, new THREE.MeshBasicMaterial({
+      map: splatTexture(), color: 0x4c5426, transparent: true, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -2,
+    }));
+    mesh.rotation.set(-Math.PI / 2, 0, Math.random() * Math.PI * 2);
+    mesh.position.set(at.x, ground + 1.6, at.z);
+    mesh.scale.setScalar(4 + size * 0.9);
+    this.scene.add(mesh);
+    this.splats.push({ mesh, life: 14 });
+  }
+
+  private removeSplat(i: number): void {
+    const [splat] = this.splats.splice(i, 1);
+    if (!splat) return;
+    this.scene.remove(splat.mesh);
+    (splat.mesh.material as THREE.Material).dispose();
+  }
+
+  /**
    * `eye`/`muzzle` let the local player's tracers leave the gun barrel
    * instead of the centre of the screen.
    */
@@ -195,6 +225,12 @@ export class Effects {
 
     this.glow.update(dt);
     this.matter.update(dt);
+    for (let i = this.splats.length - 1; i >= 0; i--) {
+      const splat = this.splats[i]!;
+      splat.life -= dt;
+      (splat.mesh.material as THREE.MeshBasicMaterial).opacity = Math.min(0.85, splat.life / 3);
+      if (splat.life <= 0) this.removeSplat(i);
+    }
   }
 
   private updateTracers(traces: BulletTrace[], eye: THREE.Vector3, muzzle: THREE.Vector3 | null): void {
@@ -325,6 +361,7 @@ export class Effects {
   }
 
   clear(): void {
+    while (this.splats.length) this.removeSplat(0);
     this.updateTracers([], this.from, null);
     this.updateDecals([], 0);
     this.glow.clear();

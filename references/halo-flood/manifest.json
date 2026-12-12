@@ -1,0 +1,905 @@
+{
+  "images": [
+    {
+      "file": "infection/01-3be6900a96.jpg",
+      "source_page": "https://www.halopedia.org/Pod_infector",
+      "image_url": "https://halo.wiki.gallery/images/9/90/H2A_-_Flood_infection_form_model.jpg",
+      "description": "A render of Blur Studio's model of a Pod infector for Halo 2: Anniversary's cutscenes.",
+      "width": 1920,
+      "height": 960,
+      "bytes": 251634,
+      "sha256": "3be6900a96dd5e389453a451128038f3321ea891533e69e557deafe5208fe0e6"
+    },
+    {
+      "file": "infection/02-dc89e9a133.jpg",
+      "source_page": "https://www.halopedia.org/Pod_infector",
+      "image_url": "https://halo.wiki.gallery/images/1/11/HOD-InfectionForm.jpg",
+      "description": "A Flood infection form at Outpost Discovery",
+      "width": 3226,
+      "height": 2419,
+      "bytes": 990033,
+      "sha256": "dc89e9a1333ea330e1fd5834cd5bdc3da5ae51cf9281b3571947dfbdc77e65b0"
+    },
+    {
+      "file": "infection/03-0f9775fbec.png",
+      "source_page": "https://www.halopedia.org/Pod_infector",
+      "image_url": "https://halo.wiki.gallery/images/1/12/TFS-Likeafrog.png",
+      "description": "Violeta Maldini mutates into a carrier form and subsequently explodes, releasing a plethora of infection forms on board the UNSC Spirit of Fire in 2537.",
+      "width": 1051,
+      "height": 1129,
+      "bytes": 2028248,
+      "sha256": "0f9775fbec37d646c8ef21c25b1939cb09dacfff27839accc1bc2f8573f60302"
+    },
+    {
+      "file": "infection/04-fde9124a71.png",
+      "source_page": "https://www.halopedia.org/Pod_infector",
+      "image_url": "https://halo.wiki.gallery/images/e/e0/Main-Superintendent.png",
+      "description": "Main-Superintendent.png",
+      "width": 256,
+      "height": 256,
+      "bytes": 44963,
+      "sha256": "fde9124a71aed610c930ac793e1d3cc4c1b0a2da69e8017f65d644b5731c78b9"
+    },
+    {
+      "file": "infection/05-96952d5270.jpg",
+      "source_page": "https://www.halopedia.org/Pod_infector",
+      "image_url": "https://halo.wiki.gallery/images/6/67/HCE_InfectionForm_Concept.jpg",
+      "description": "Concept art of a pod infector from Halo: Combat Evolved.",
+      "width": 800,
+      "height": 600,
+      "bytes": 42158,
+      "sha256": "96952d52702324d7f9375b8b5b17481dbe48425296d9eb556bc978ea4536763d"
+    },
+    {
+      "file": "infection/06-2a6450204d.png",
+      "source_page": "https://www.halopedia.org/Pod_infector",
+      "image_url": "https://halo.wiki.gallery/images/b/b6/H2A_PodInfector_Concept_1.png",
+      "description": "Concept art of a pod infector in Halo 2: Anniversary's cutscenes.",
+      "width": 2500,
+      "height": 1531,
+      "bytes": 2629841,
+      "sha256": "2a6450204d8bdaa4564279ce33e41daff690f07ee27e0fc51e35a6095cbf0fbb"
+    },
+    {
+      "file": "infection/07-d6850f7ca5.png",
+      "source_page": "https://www.halopedia.org/Pod_infector",
+      "image_url": "https://halo.wiki.gallery/images/7/76/H2A_PodInfector_Concept_2.png",
+      "description": "Concept art of a pod infector in Halo 2: Anniversary's cutscenes.",
+      "width": 2500,
+      "height": 1531,
+      "bytes": 2106456,
+      "sha256": "d6850f7ca589bc81d0a6d29a168dda20d43537305196b3acd697a5f30058ac15"
+    },
+    {
+      "file": "infection/08-bc6e36f108.jpg",
+      "source_page": "https://www.halopedia.org/Pod_infector",
+      "image_url": "https://halo.wiki.gallery/images/9/94/HCEV_Concept_PodInfector1.jpg",
+      "description": "Concept art of a pod infector for Halo: Campaign Evolved.",
+      "width": 1500,
+      "height": 933,
+      "bytes": 118511,
+      "sha256": "bc6e36f10894bcb8265290064463f07fe87c3227274e250f65a0edef91e9ed6f"
+    },
+    {
+      "file": "infection/09-0044d6e9a3.jpg",
+      "source_page": "https://www.halopedia.org/Pod_infector",
+      "image_url": "https://halo.wiki.gallery/images/0/03/HCEV_Concept_PodInfector2.jpg",
+      "description": "More concept art of a pod infector for Halo: Campaign Evolved.",
+      "width": 1500,
+      "height": 933,
+      "bytes": 121797,
+      "sha256": "0044d6e9a3845ed81987cc0de284c21ce39fc28ab9e9d437fccab4114401ae5a"
+    },
+    {
+      "file": "infection/10-da523b9cf7.jpg",
+      "source_page": "https://www.halopedia.org/Pod_infector",
+      "image_url": "https://halo.wiki.gallery/images/3/30/HCEV_Concept_PodInfector3.jpg",
+      "description": "More concept art of a pod infector for Halo: Campaign Evolved.",
+      "width": 1500,
+      "height": 933,
+      "bytes": 122752,
+      "sha256": "da523b9cf711740a9efc37cf414367db4d0ceb3499a3f9ddb672182b14020036"
+    },
+    {
+      "file": "infection/11-f717d1fc0f.png",
+      "source_page": "https://www.halopedia.org/Pod_infector",
+      "image_url": "https://halo.wiki.gallery/images/8/8c/HGN_InfiniteSuccorPodInfectors.png",
+      "description": "Pod infectors and other Flood forms in Last Voyage of the Infinite Succor.",
+      "width": 1030,
+      "height": 222,
+      "bytes": 481759,
+      "sha256": "f717d1fc0fba582878bd13d96983e0b9b14a60d70f182126fcd5b41b5ad3f902"
+    },
+    {
+      "file": "infection/12-a8fe52a823.png",
+      "source_page": "https://www.halopedia.org/Pod_infector",
+      "image_url": "https://halo.wiki.gallery/images/f/fe/JohnsonFlood.png",
+      "description": "Pod infectors attacking Avery Johnson and Wallace Jenkins in Breaking Quarantine.",
+      "width": 1520,
+      "height": 850,
+      "bytes": 1528192,
+      "sha256": "a8fe52a82353a34b15e174907303792dcb2f47ba003b89241e07f06b0521c4df"
+    },
+    {
+      "file": "combat/01-6db4ac5435.jpg",
+      "source_page": "https://www.halopedia.org/Flood_attacker_form",
+      "image_url": "https://halo.wiki.gallery/images/1/1b/H3_FloodCombatForm_Trio.jpg",
+      "description": "Three Flood combat forms stand next to each other on the large structure leading to Installation 08's Control Room. From left to right: an Sangheili combat form, wielding a Okarda'phaa-pattern plasma rifle; a human combat form wielding an MA5C assault rifle; and a Jiralhanae combat form, wielding a Jovokada Workshop brute shot.",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 239028,
+      "sha256": "6db4ac54358d349c70eb2ec504a614f9901e1eea6a002e1221f7f72e09dcd0be"
+    },
+    {
+      "file": "combat/02-798efa9862.jpg",
+      "source_page": "https://www.halopedia.org/Flood_attacker_form",
+      "image_url": "https://halo.wiki.gallery/images/7/7c/Flood_Cell_Division.jpg",
+      "description": "A screenshot from Terminal #3 of Halo: Combat Evolved Anniversary, showing cell division of Flood Super Cells.",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 136285,
+      "sha256": "798efa98624061b78f5666463f589f482387e41200d1ae3a1388e61db078ace6"
+    },
+    {
+      "file": "combat/03-0c11a42cd1.jpg",
+      "source_page": "https://www.halopedia.org/Flood_attacker_form",
+      "image_url": "https://halo.wiki.gallery/images/0/0a/Flood_Eat.jpg",
+      "description": "A screenshot of a Marine being attacked by a pod infector on the level Floodgate.",
+      "width": 500,
+      "height": 281,
+      "bytes": 36801,
+      "sha256": "0c11a42cd153a3e556d5f17108e4e76fdf9efccee69bf343baa6afe1bb36c7be"
+    },
+    {
+      "file": "combat/04-4fabe326ae.png",
+      "source_page": "https://www.halopedia.org/Flood_attacker_form",
+      "image_url": "https://halo.wiki.gallery/images/8/85/Humanflood.png",
+      "description": "A human attacker form in Halo 3.",
+      "width": 1449,
+      "height": 643,
+      "bytes": 622358,
+      "sha256": "4fabe326ae9bf3d85b3fe72deb50a3c379b58ae78fa8ee18b3d93e04262b8696"
+    },
+    {
+      "file": "combat/05-df176c6037.jpg",
+      "source_page": "https://www.halopedia.org/Flood_attacker_form",
+      "image_url": "https://halo.wiki.gallery/images/8/81/HW_FloodMarine_Concept.jpg",
+      "description": "Concept art of a human attacker form for Halo Wars made canon in the Halo Encyclopedia (2022 edition).",
+      "width": 618,
+      "height": 800,
+      "bytes": 51532,
+      "sha256": "df176c6037a8162472d076919b8e5c346db8dc5580ae9db2fb11ef1695766851"
+    },
+    {
+      "file": "combat/06-4b5497ba4b.jpg",
+      "source_page": "https://www.halopedia.org/Flood_attacker_form",
+      "image_url": "https://halo.wiki.gallery/images/8/89/Anniversary%2C_FloodCombatForm.jpg",
+      "description": "A human attacker form in Halo: Combat Evolved Anniversary's terminals.",
+      "width": 1600,
+      "height": 900,
+      "bytes": 65667,
+      "sha256": "4b5497ba4bdbb93e389e205f2305ee9e13e545e6e679dea0b280115c4342565f"
+    },
+    {
+      "file": "combat/07-1eebe5a29b.jpg",
+      "source_page": "https://www.halopedia.org/Flood_attacker_form",
+      "image_url": "https://halo.wiki.gallery/images/7/7a/HW2-FloodMarinemodels.jpg",
+      "description": "Human attacker form models for Halo Wars 2.",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 151156,
+      "sha256": "1eebe5a29b1565efea2acb3500aeaf1ac7b4ffc836d6101df06460ca7912267a"
+    },
+    {
+      "file": "combat/08-a070627292.jpg",
+      "source_page": "https://www.halopedia.org/Flood_attacker_form",
+      "image_url": "https://halo.wiki.gallery/images/0/06/SaturnDevouringHisSon_Artwork.jpg",
+      "description": "A close-up of a Spartan attacker form.",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 382449,
+      "sha256": "a0706272927d0ecac00d54c0826e06ad73e8f41d953158af1d5692cd892925cc"
+    },
+    {
+      "file": "combat/09-d255c25744.jpg",
+      "source_page": "https://www.halopedia.org/Flood_attacker_form",
+      "image_url": "https://halo.wiki.gallery/images/d/da/H4-MP-Flood-Complex.jpg",
+      "description": "Spartan-IV attacker forms in War Games.",
+      "width": 3840,
+      "height": 2160,
+      "bytes": 1212176,
+      "sha256": "d255c257445cef872eb96cc38028575a06ae6ab56de2bf686bccd3a6f9eddaaf"
+    },
+    {
+      "file": "combat/10-b594d73bb0.png",
+      "source_page": "https://www.halopedia.org/Flood_attacker_form",
+      "image_url": "https://halo.wiki.gallery/images/3/32/H2A-InfectedSpartan.png",
+      "description": "A Spartan-II attacker form in War Games.",
+      "width": 1138,
+      "height": 640,
+      "bytes": 1045513,
+      "sha256": "b594d73bb0e940547421ec213e7b00416bafef84f888aeed2b816936b811f4ca"
+    },
+    {
+      "file": "combat/11-5a67fe9727.jpg",
+      "source_page": "https://www.halopedia.org/Flood_attacker_form",
+      "image_url": "https://halo.wiki.gallery/images/4/47/HINF_FloodSpartanForbidden.jpg",
+      "description": "Another Spartan-IV attacker form in War Games.",
+      "width": 3840,
+      "height": 2160,
+      "bytes": 687707,
+      "sha256": "5a67fe972716ed4806b2a9b1d2de6633139e073ff39c30288b7e5abe1b739dac"
+    },
+    {
+      "file": "combat/12-190847cc1e.jpg",
+      "source_page": "https://www.halopedia.org/Flood_attacker_form",
+      "image_url": "https://halo.wiki.gallery/images/f/fd/HINF_PK_HaloweenII_01.jpg",
+      "description": "A flood infected spartan wielding a defiled needler.",
+      "width": 3840,
+      "height": 2160,
+      "bytes": 488709,
+      "sha256": "190847cc1e0e8cbaed773257af9433b5ce66406c4729eec2f5493e8156f290ef"
+    },
+    {
+      "file": "carrier/01-bba0f52d9a.png",
+      "source_page": "https://www.halopedia.org/Flood_carrier_form",
+      "image_url": "https://halo.wiki.gallery/images/5/5f/Flood_Carrier_Form.png",
+      "description": "Flood Carrier Form.png",
+      "width": 1154,
+      "height": 570,
+      "bytes": 197250,
+      "sha256": "bba0f52d9a7f49c087c0c58b46d585150c24ffa321136fa6bead90d87df6eb27"
+    },
+    {
+      "file": "carrier/02-4a068233c6.png",
+      "source_page": "https://www.halopedia.org/Flood_carrier_form",
+      "image_url": "https://halo.wiki.gallery/images/6/6d/Carrier1.png",
+      "description": "A cutout of a Flood carrier form.",
+      "width": 291,
+      "height": 278,
+      "bytes": 19682,
+      "sha256": "4a068233c6011eb89ca4f5283174830e7dd47dec5f89599a85a2d2e1e63c8a09"
+    },
+    {
+      "file": "carrier/03-2dc45682fd.png",
+      "source_page": "https://www.halopedia.org/Flood_carrier_form",
+      "image_url": "https://halo.wiki.gallery/images/9/99/HW2-Burster.png",
+      "description": "Burster.",
+      "width": 463,
+      "height": 202,
+      "bytes": 78794,
+      "sha256": "2dc45682fdae8fce86bd79a8e878dfa77f32c50b6f62339ca80747a72b1ac177"
+    },
+    {
+      "file": "carrier/04-4cb6b0ba28.png",
+      "source_page": "https://www.halopedia.org/Flood_carrier_form",
+      "image_url": "https://halo.wiki.gallery/images/5/56/HW_FloodBomber_1.png",
+      "description": "Bomber.",
+      "width": 615,
+      "height": 1008,
+      "bytes": 417279,
+      "sha256": "4cb6b0ba2832b701ea007e9f60b171f9611241c46294e8127e3293899cf17e9c"
+    },
+    {
+      "file": "carrier/05-7879961ff1.png",
+      "source_page": "https://www.halopedia.org/Flood_carrier_form",
+      "image_url": "https://halo.wiki.gallery/images/2/20/Enc22_Spawner.png",
+      "description": "Spawner.",
+      "width": 700,
+      "height": 460,
+      "bytes": 314002,
+      "sha256": "7879961ff1afdfe3a7e80cd2b0c35d4dd45c893726001fc5318e19dd82bb4086"
+    },
+    {
+      "file": "carrier/06-da75115599.png",
+      "source_page": "https://www.halopedia.org/Flood_carrier_form",
+      "image_url": "https://halo.wiki.gallery/images/1/12/HCE_EarlyCarrierForm_Concept.png",
+      "description": "Concept art of the carrier form for Halo: Combat Evolved",
+      "width": 416,
+      "height": 385,
+      "bytes": 195801,
+      "sha256": "da75115599e15b67c7bc96219e108bce14467e5e416229ddb0488f45c9722b58"
+    },
+    {
+      "file": "carrier/07-ed6f0a041b.png",
+      "source_page": "https://www.halopedia.org/Flood_carrier_form",
+      "image_url": "https://halo.wiki.gallery/images/8/8d/HCE_CarrierForm_Concept.png",
+      "description": "Concept art of the carrier form in Halo: Combat Evolved.",
+      "width": 580,
+      "height": 920,
+      "bytes": 154585,
+      "sha256": "ed6f0a041b6bae62a1f33cbd258aac04c6b064db667d0d5308149d8f53516faf"
+    },
+    {
+      "file": "carrier/08-753268bb03.jpg",
+      "source_page": "https://www.halopedia.org/Flood_carrier_form",
+      "image_url": "https://halo.wiki.gallery/images/c/cf/HW_CarrierForm_Model.jpg",
+      "description": "Carrier form artwork from Halo Wars.",
+      "width": 1024,
+      "height": 768,
+      "bytes": 138688,
+      "sha256": "753268bb03d49cc945bc9a9f1bb0df8819b72ed5a476f0bc3696fee22e56a39e"
+    },
+    {
+      "file": "carrier/09-5aa2e1aac9.jpg",
+      "source_page": "https://www.halopedia.org/Flood_carrier_form",
+      "image_url": "https://halo.wiki.gallery/images/3/3c/Anniversary%2C_The_Flood.jpg",
+      "description": "A carrier form in the Halo: Combat Evolved Anniversary Terminals.",
+      "width": 1600,
+      "height": 900,
+      "bytes": 143334,
+      "sha256": "5aa2e1aac9222f6cf6b2506cd30afa155be2f89df9d26d8973990b104f2ddd4f"
+    },
+    {
+      "file": "carrier/10-3c8b7b3af6.jpg",
+      "source_page": "https://www.halopedia.org/Flood_carrier_form",
+      "image_url": "https://halo.wiki.gallery/images/6/60/HCEA-Concept-Chief-Flood.jpg",
+      "description": "John-117 comes across dead, but unperforated, carriers in a piece of concept art for Halo: Combat Evolved Anniversary.",
+      "width": 4000,
+      "height": 2616,
+      "bytes": 1167040,
+      "sha256": "3c8b7b3af6be7a75693189be6130727edf6a04246b3e7943ad5f39f1f8776b28"
+    },
+    {
+      "file": "carrier/11-0c5d7b2699.jpg",
+      "source_page": "https://www.halopedia.org/Flood_carrier_form",
+      "image_url": "https://halo.wiki.gallery/images/3/31/HW2_ATN-_Flood_unleashed_concept_art.jpg",
+      "description": "A carrier form alongside other Flood forms in a piece of concept art for Halo Wars 2 Awakening the Nightmare.",
+      "width": 1920,
+      "height": 875,
+      "bytes": 208605,
+      "sha256": "0c5d7b26992040144d5bef2635bc9bcfb698c77851ce454dc8419f64e377089b"
+    },
+    {
+      "file": "carrier/12-6307a24b85.jpg",
+      "source_page": "https://www.halopedia.org/Flood_carrier_form",
+      "image_url": "https://halo.wiki.gallery/images/a/a2/HCEV_Concept_CarrierForm.jpg",
+      "description": "Concept art of a carrier form in Halo: Campaign Evolved.",
+      "width": 2500,
+      "height": 1535,
+      "bytes": 274321,
+      "sha256": "6307a24b85449e2cc34369488ed18f004fcdb0c68b4179ee2274df0fa9037fb6"
+    },
+    {
+      "file": "shifter/01-8b48f96452.png",
+      "source_page": "https://www.halopedia.org/Shifter",
+      "image_url": "https://halo.wiki.gallery/images/8/8e/FloodSchleicher.png",
+      "description": "Cropped screenshot of a Flood stalker form.",
+      "width": 250,
+      "height": 259,
+      "bytes": 91867,
+      "sha256": "8b48f96452f8da93f3ef70e142996b430d64b1c61635c174aa48e043bee7f051"
+    },
+    {
+      "file": "shifter/02-944e0f3c51.png",
+      "source_page": "https://www.halopedia.org/Shifter",
+      "image_url": "https://halo.wiki.gallery/images/c/c6/TLJ_Flood_Ranged_Form.png",
+      "description": "TLJ Flood Ranged Form.png",
+      "width": 346,
+      "height": 554,
+      "bytes": 51478,
+      "sha256": "944e0f3c51e78d91bf845e2198df5ad4c01c8a6827c7d03da4fdedf770689156"
+    },
+    {
+      "file": "shifter/03-d2b2e67413.png",
+      "source_page": "https://www.halopedia.org/Shifter",
+      "image_url": "https://halo.wiki.gallery/images/f/fd/Flood_Tank_Form.png",
+      "description": "Flood Tank Form.png",
+      "width": 754,
+      "height": 578,
+      "bytes": 375915,
+      "sha256": "d2b2e6741351580667798d55dac51bddf13631bc1fcdef4a7f383bd96c4ec890"
+    },
+    {
+      "file": "shifter/04-c1d2dcfb96.jpg",
+      "source_page": "https://www.halopedia.org/Shifter",
+      "image_url": "https://halo.wiki.gallery/images/3/31/H3_Stalker_Attack.jpg",
+      "description": "A Shifter in its stalker form leaping through the air in Voi.",
+      "width": 444,
+      "height": 333,
+      "bytes": 17604,
+      "sha256": "c1d2dcfb9663d1973e6114dbdf9f2125aa90a153ed62b3ed4e6070c135cfb012"
+    },
+    {
+      "file": "shifter/05-3993f1db2a.jpg",
+      "source_page": "https://www.halopedia.org/Shifter",
+      "image_url": "https://halo.wiki.gallery/images/a/a2/H3_FloodRangedForms.jpg",
+      "description": "A pair of Shifters in their ranged forms on Installation 08.",
+      "width": 1536,
+      "height": 1152,
+      "bytes": 178154,
+      "sha256": "3993f1db2aae435d3fc17db08e995b1502f07a2b08a841eefa271db9cf34d888"
+    },
+    {
+      "file": "shifter/06-1217c54d8b.jpg",
+      "source_page": "https://www.halopedia.org/Shifter",
+      "image_url": "https://halo.wiki.gallery/images/2/29/Flood_Tank_Pure_Form_on_Earth.jpg",
+      "description": "A Shifter in its tank form in Voi.",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 131075,
+      "sha256": "1217c54d8bb18b762124acfcfaf963466e6e62fc6e87b6af94f4ee42312ae5dd"
+    },
+    {
+      "file": "tank/01-3bc7f1db7c.jpg",
+      "source_page": "https://www.halopedia.org/Flood_tank_form",
+      "image_url": "https://halo.wiki.gallery/images/a/a9/H3_FloodTank_Installation08.jpg",
+      "description": "A Flood tank form outside of Installation 08's control room. From Halo 3 level Halo.",
+      "width": 3840,
+      "height": 2160,
+      "bytes": 776115,
+      "sha256": "3bc7f1db7c87ad3614ec80ebb4549ca3a6b615e8a21175e52e7ff3bac9d0fd3a"
+    },
+    {
+      "file": "tank/02-af72e8e521.png",
+      "source_page": "https://www.halopedia.org/Flood_tank_form",
+      "image_url": "https://halo.wiki.gallery/images/a/aa/Help.png",
+      "description": "Help.png",
+      "width": 256,
+      "height": 256,
+      "bytes": 51845,
+      "sha256": "af72e8e52199952d4ad079a1a2ac8aabd2b55e749552549179e99e0a76b52f35"
+    },
+    {
+      "file": "tank/03-2ff65b4594.jpg",
+      "source_page": "https://www.halopedia.org/Flood_tank_form",
+      "image_url": "https://halo.wiki.gallery/images/0/0d/Anniversary%2C_tankform.jpg",
+      "description": "A tank form in Halo: Combat Evolved Anniversary's terminals.",
+      "width": 1600,
+      "height": 900,
+      "bytes": 137437,
+      "sha256": "2ff65b4594715940943d4c2e9a4dc9e6a98ebc68ad2ec48b3980584ce3a10805"
+    },
+    {
+      "file": "tank/04-e699771919.jpg",
+      "source_page": "https://www.halopedia.org/Flood_tank_form",
+      "image_url": "https://halo.wiki.gallery/images/0/07/HW2_FloodTankForm_Concept.jpg",
+      "description": "Concept art for Halo Wars 2 depicting a tank form.",
+      "width": 1920,
+      "height": 1023,
+      "bytes": 307487,
+      "sha256": "e699771919b8110a69597ce6d3fd16e9fc25859ca0282fa264f69058085d0cbf"
+    },
+    {
+      "file": "tank/05-73e8feead1.jpg",
+      "source_page": "https://www.halopedia.org/Flood_tank_form",
+      "image_url": "https://halo.wiki.gallery/images/e/e5/HCEV_Concept_TankForm1.jpg",
+      "description": "Concept sketch of a tank form in Halo: Campaign Evolved.",
+      "width": 2500,
+      "height": 2020,
+      "bytes": 412323,
+      "sha256": "73e8feead17841a660f4a3e10be81edfa4a99f6dd852c07e21825dd1fd13fe63"
+    },
+    {
+      "file": "tank/06-25cb12a399.jpg",
+      "source_page": "https://www.halopedia.org/Flood_tank_form",
+      "image_url": "https://halo.wiki.gallery/images/b/bf/HCEV_Concept_TankForm2.jpg",
+      "description": "Another concept sketch of a tank form in Halo: Campaign Evolved.",
+      "width": 2000,
+      "height": 2089,
+      "bytes": 257304,
+      "sha256": "25cb12a3997554259f57c9cb42b5400068eed54b91fd8e029e88470e91342178"
+    },
+    {
+      "file": "tank/07-6b23783dae.jpg",
+      "source_page": "https://www.halopedia.org/Flood_tank_form",
+      "image_url": "https://halo.wiki.gallery/images/4/4c/HCEV_Concept_TankFormArm.jpg",
+      "description": "Concept sketch of arm detail on a tank form in Halo: Campaign Evolved.",
+      "width": 2000,
+      "height": 2089,
+      "bytes": 164366,
+      "sha256": "6b23783dae5e4ed0f4f75b75e2302b75965ff1b45d53845e0319ddd974bfd071"
+    },
+    {
+      "file": "tank/08-ec03ab7734.jpg",
+      "source_page": "https://www.halopedia.org/Flood_tank_form",
+      "image_url": "https://halo.wiki.gallery/images/8/8b/HCEV_Concept_TankFormFinal.jpg",
+      "description": "Finalized concept art of a tank form in Halo: Campaign Evolved.",
+      "width": 2500,
+      "height": 1303,
+      "bytes": 316692,
+      "sha256": "ec03ab773439db44dd3fcfa55243558671d061345d35a773be8f590ada4f9879"
+    },
+    {
+      "file": "tank/09-175bee5d09.jpg",
+      "source_page": "https://www.halopedia.org/Flood_tank_form",
+      "image_url": "https://halo.wiki.gallery/images/1/1a/H3_Flood_Tank_Form_profile.jpg",
+      "description": "Profile of the tank form in Halo 3",
+      "width": 1364,
+      "height": 578,
+      "bytes": 81187,
+      "sha256": "175bee5d09b3607fd3d1c25a1bf69287824eee4c7a4269790bad716f7693fce6"
+    },
+    {
+      "file": "tank/10-f2f125f0eb.jpg",
+      "source_page": "https://www.halopedia.org/Flood_tank_form",
+      "image_url": "https://halo.wiki.gallery/images/f/fe/BestiarumFlood.jpg",
+      "description": "Tank form in the Halo 3 Bestiarum.",
+      "width": 283,
+      "height": 266,
+      "bytes": 8923,
+      "sha256": "f2f125f0ebcdf649be084cb356c06bc4b4f46c372bc78d049e00c3be448c88ab"
+    },
+    {
+      "file": "tank/11-01bd9c35b0.png",
+      "source_page": "https://www.halopedia.org/Flood_tank_form",
+      "image_url": "https://halo.wiki.gallery/images/8/8f/HTMCC-H3_FloodTank_Citadel_1.png",
+      "description": "The Gravemind speaks to John-117 via a tank form in Halo 3.",
+      "width": 3840,
+      "height": 1634,
+      "bytes": 5790181,
+      "sha256": "01bd9c35b0429ab92f7d025c219df822d6d415adf36ccd5fcefd2ddbeb27123f"
+    },
+    {
+      "file": "tank/12-043b72a26b.png",
+      "source_page": "https://www.halopedia.org/Flood_tank_form",
+      "image_url": "https://halo.wiki.gallery/images/f/f7/HTMCC-H3_FloodTank_Citadel_2.png",
+      "description": "Two tank forms following John-117 and Thel 'Vadam in Halo 3.",
+      "width": 3840,
+      "height": 1634,
+      "bytes": 5907596,
+      "sha256": "043b72a26be3b9fa8d5b7f38ec3f147f517fdd2ce293a71ecd1a06df314d370c"
+    },
+    {
+      "file": "spawner/01-d1bcd7d357.png",
+      "source_page": "https://www.halopedia.org/Flood_spawner_form",
+      "image_url": "https://halo.wiki.gallery/images/3/3e/HW2_PhoenixLog_Spawners.png",
+      "description": "Phoenix log artwork",
+      "width": 2104,
+      "height": 512,
+      "bytes": 661441,
+      "sha256": "d1bcd7d357c6d3dd87c425e0481329638159fbdfd53608417f84da52db25bbc0"
+    },
+    {
+      "file": "spawner/02-6c394c6a39.png",
+      "source_page": "https://www.halopedia.org/Flood_spawner_form",
+      "image_url": "https://halo.wiki.gallery/images/1/1f/HW2_FloodSpawner_Front.png",
+      "description": "A front view of a Flood spawner.",
+      "width": 1760,
+      "height": 1320,
+      "bytes": 2274285,
+      "sha256": "6c394c6a391975f02cc24a5f081e8f3df8c99065fd306e9030a7997cd9a5d6b6"
+    },
+    {
+      "file": "spawner/03-4dcf48976a.png",
+      "source_page": "https://www.halopedia.org/Flood_spawner_form",
+      "image_url": "https://halo.wiki.gallery/images/3/3a/HW2_FloodSpawner_Attacking.png",
+      "description": "A Flood spawner's projectile attack.",
+      "width": 1760,
+      "height": 990,
+      "bytes": 1935291,
+      "sha256": "4dcf48976a2b3aef9192c83328f0243ed0b3b03c38bf76665b4b6903799ba081"
+    },
+    {
+      "file": "spawner/04-c20a3b685b.png",
+      "source_page": "https://www.halopedia.org/Flood_spawner_form",
+      "image_url": "https://halo.wiki.gallery/images/3/3e/HW2_FloodSpawner_Release.png",
+      "description": "A Flood spawner releasing a swarm of pod infectors.",
+      "width": 1320,
+      "height": 990,
+      "bytes": 1630485,
+      "sha256": "c20a3b685ba4d95746643f1d3c6636b95f24552782b3659a02d023842495b9c5"
+    },
+    {
+      "file": "spawner/05-6dc333f569.png",
+      "source_page": "https://www.halopedia.org/Flood_spawner_form",
+      "image_url": "https://halo.wiki.gallery/images/8/87/HW2_ForbiddenBuffet.png",
+      "description": "A Flood spawner and two Flood infester forms among a cluster of Flood blisters.",
+      "width": 2081,
+      "height": 1170,
+      "bytes": 2688268,
+      "sha256": "6dc333f5692e00df9745b8d3b7714886bc06cd5a75afa13837e5207877a4997c"
+    },
+    {
+      "file": "spawner/06-702b3f64d4.png",
+      "source_page": "https://www.halopedia.org/Flood_spawner_form",
+      "image_url": "https://halo.wiki.gallery/images/7/74/HW2_Spawner_1.png",
+      "description": "An in-game screenshot of the spawner.",
+      "width": 517,
+      "height": 611,
+      "bytes": 650690,
+      "sha256": "702b3f64d4385d8e7f776052d4170a362f5bfa8592f89f28176dd3d525a74bd9"
+    },
+    {
+      "file": "spawner/07-24d6329b0d.png",
+      "source_page": "https://www.halopedia.org/Flood_spawner_form",
+      "image_url": "https://halo.wiki.gallery/images/8/89/HW2_Spawner_2.png",
+      "description": "A side view of the Flood spawner.",
+      "width": 600,
+      "height": 404,
+      "bytes": 471492,
+      "sha256": "24d6329b0d57a50efedea927a650774e885f0ea08e0e665734ffc4e545803149"
+    },
+    {
+      "file": "infester/01-6e41e1913e.png",
+      "source_page": "https://www.halopedia.org/Flood_infester_form",
+      "image_url": "https://halo.wiki.gallery/images/1/1b/Enc22_Infester.png",
+      "description": "Artwork of the Flood infester form. In the Halo Encyclopedia (2022 edition), this art is incorrectly used to depict the Flood spawner form.",
+      "width": 650,
+      "height": 550,
+      "bytes": 342172,
+      "sha256": "6e41e1913ee28358e1d8b3b059d636e3ecfa8db6069cae44397ee8e7a6d1988d"
+    },
+    {
+      "file": "infester/02-2d5fd574c0.png",
+      "source_page": "https://www.halopedia.org/Flood_infester_form",
+      "image_url": "https://halo.wiki.gallery/images/e/ef/HW2_PhoenixLog_Infester.png",
+      "description": "Phoenix log artwork",
+      "width": 2104,
+      "height": 512,
+      "bytes": 628077,
+      "sha256": "2d5fd574c0620d70e582b43329a3989c1f3312201aaf3a3556b8c74398d55ac4"
+    },
+    {
+      "file": "infester/03-feb34dcea4.jpg",
+      "source_page": "https://www.halopedia.org/Flood_infester_form",
+      "image_url": "https://halo.wiki.gallery/images/4/42/HW2_FloodInfestor_Render.jpg",
+      "description": "A render of the infester's high-poly model.",
+      "width": 1355,
+      "height": 762,
+      "bytes": 54536,
+      "sha256": "feb34dcea49926aeb5631704638e0f019d146d21205730dd61899f820d4b524d"
+    },
+    {
+      "file": "infester/04-e99937d275.png",
+      "source_page": "https://www.halopedia.org/Flood_infester_form",
+      "image_url": "https://halo.wiki.gallery/images/f/f8/HW2_FloodInfestor.png",
+      "description": "An infester in Halo Wars 2.",
+      "width": 960,
+      "height": 720,
+      "bytes": 727704,
+      "sha256": "e99937d275690d22dead9977d391e0ec71f7a7eef406a65443c1f3eed5bf18d1"
+    },
+    {
+      "file": "infester/05-0005412027.png",
+      "source_page": "https://www.halopedia.org/Flood_infester_form",
+      "image_url": "https://halo.wiki.gallery/images/d/d7/HW2_Infester_InGame.png",
+      "description": "A screenshot of the infester in Halo Wars 2.",
+      "width": 719,
+      "height": 460,
+      "bytes": 611268,
+      "sha256": "000541202732d80eff6968e7154272df8daae019a884cd3a2311b91616fa4704"
+    },
+    {
+      "file": "juggernaut/01-3788e9dcf1.png",
+      "source_page": "https://www.halopedia.org/Flood_Juggernaut",
+      "image_url": "https://halo.wiki.gallery/images/4/49/HFR_Juggernaught_Render_1.png",
+      "description": "A render of a Flood Juggernaut, as it appears in Halo: Fireteam Raven.",
+      "width": 4096,
+      "height": 4096,
+      "bytes": 7804681,
+      "sha256": "3788e9dcf1d4913f2773ba6d0f127de88c932ee02b2dbfac95e31c1788e79eae"
+    },
+    {
+      "file": "juggernaut/02-b986406ce1.png",
+      "source_page": "https://www.halopedia.org/Flood_Juggernaut",
+      "image_url": "https://halo.wiki.gallery/images/6/6b/Juggernaut_Concept.png",
+      "description": "Halo 2 concept art for the Juggernaut.",
+      "width": 1124,
+      "height": 1646,
+      "bytes": 1595744,
+      "sha256": "b986406ce17281f6b87fbf1d7faaf9f022dbee2a70b24ff268c41acc44bdc4ea"
+    },
+    {
+      "file": "juggernaut/03-0c00eea44c.png",
+      "source_page": "https://www.halopedia.org/Flood_Juggernaut",
+      "image_url": "https://halo.wiki.gallery/images/2/29/Juggernaut_fight.png",
+      "description": "A Juggernaut in Halo 2.",
+      "width": 638,
+      "height": 479,
+      "bytes": 233507,
+      "sha256": "0c00eea44cd3c6a2d87ea85795efeb2202594820d406b705296d2f156e572256"
+    },
+    {
+      "file": "juggernaut/04-eb0d540ce3.jpg",
+      "source_page": "https://www.halopedia.org/Flood_Juggernaut",
+      "image_url": "https://halo.wiki.gallery/images/b/bf/Juggernaut1.jpg",
+      "description": "Fighting a Flood Juggernaut.",
+      "width": 768,
+      "height": 576,
+      "bytes": 48777,
+      "sha256": "eb0d540ce308c59b45a36a78d893913718a4e738925bfb8678b2e9b54cb9fa94"
+    },
+    {
+      "file": "juggernaut/05-9c6abb0d56.jpg",
+      "source_page": "https://www.halopedia.org/Flood_Juggernaut",
+      "image_url": "https://halo.wiki.gallery/images/f/f9/Flood_Juggernaut_High_Charity.jpg",
+      "description": "A Flood Juggernaught in Halo 2.",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 252341,
+      "sha256": "9c6abb0d5603ffd767d97515c3331a26ef8e96a0d53cb895d52a6758abd9c022"
+    },
+    {
+      "file": "juggernaut/06-a67670b140.jpg",
+      "source_page": "https://www.halopedia.org/Flood_Juggernaut",
+      "image_url": "https://halo.wiki.gallery/images/4/4f/H2V_Juggernaut_Flurry.jpg",
+      "description": "A Juggernaut performing its flurry attack.",
+      "width": 3228,
+      "height": 1828,
+      "bytes": 407012,
+      "sha256": "a67670b1400a17b823ba4d5afbf39f2afa48e9cdffa1c92e5d2bf0c070b25a4c"
+    },
+    {
+      "file": "juggernaut/07-b3e5a65b5c.jpg",
+      "source_page": "https://www.halopedia.org/Flood_Juggernaut",
+      "image_url": "https://halo.wiki.gallery/images/3/37/Jugger-6.jpg",
+      "description": "A Juggernaut in defensive stance.",
+      "width": 640,
+      "height": 480,
+      "bytes": 20739,
+      "sha256": "b3e5a65b5c45f090fdb6833da0a39898b8bd39565fa65197d5d52d8ebe78948d"
+    },
+    {
+      "file": "juggernaut/08-aa3e543974.png",
+      "source_page": "https://www.halopedia.org/Flood_Juggernaut",
+      "image_url": "https://halo.wiki.gallery/images/f/f7/TML_-_Juggernaut.png",
+      "description": "A Juggernaut-like form in The Mona Lisa. Note that it spawned from a Sangheili host, indicated by its head being on the right shoulder.",
+      "width": 1024,
+      "height": 506,
+      "bytes": 396538,
+      "sha256": "aa3e54397423b39acc79733ec2b8085b0b5dd4660df2e25eeba6db2c879e2913"
+    },
+    {
+      "file": "juggernaut/09-ba403b6100.png",
+      "source_page": "https://www.halopedia.org/Flood_Juggernaut",
+      "image_url": "https://halo.wiki.gallery/images/f/f7/HFR_Juggernaught_Render_2.png",
+      "description": "A Juggernaut in Fireteam Raven.",
+      "width": 4096,
+      "height": 4096,
+      "bytes": 6745737,
+      "sha256": "ba403b61004f91accd5763c070b2150818f1d2dfa4f017457b0c08f7753e0e3c"
+    },
+    {
+      "file": "juggernaut/10-b728092d20.png",
+      "source_page": "https://www.halopedia.org/Flood_Juggernaut",
+      "image_url": "https://halo.wiki.gallery/images/5/5a/HFR_Juggernaught_Render_3.png",
+      "description": "A Juggernaut in Fireteam Raven.",
+      "width": 4096,
+      "height": 4096,
+      "bytes": 6960466,
+      "sha256": "b728092d200f3c6128896df8521e25b216b02be9266b8bf77a0635b3476ebb18"
+    },
+    {
+      "file": "juggernaut/11-37742857ef.png",
+      "source_page": "https://www.halopedia.org/Flood_Juggernaut",
+      "image_url": "https://halo.wiki.gallery/images/8/85/H2A_Juggernaut.png",
+      "description": "A Juggernaut spawned into Halo 2: Anniversary viewed in remastered graphics. The model lacks a texture, as it is not intended to be seen.",
+      "width": 2014,
+      "height": 1057,
+      "bytes": 1264382,
+      "sha256": "37742857ef4dff6116c7cc2f300805fa4ba96e8ef41fa311a7992a5cb3d4a99a"
+    },
+    {
+      "file": "juggernaut/12-cccd65d37a.png",
+      "source_page": "https://www.halopedia.org/Flood_Juggernaut",
+      "image_url": "https://halo.wiki.gallery/images/d/d1/Enc22_FloodArtwork.png",
+      "description": "Multiple Juggernauts in the keyart for the Flood chapter of the 2022 Halo Encyclopedia.",
+      "width": 2161,
+      "height": 1440,
+      "bytes": 3352655,
+      "sha256": "cccd65d37a7e0f95159f67c0357eb816b5af115d162df82293c10457558f3497"
+    },
+    {
+      "file": "gravemind/01-6aa8b11106.png",
+      "source_page": "https://www.halopedia.org/Gravemind",
+      "image_url": "https://halo.wiki.gallery/images/f/ff/HTMCC-H2A_Gravemind%26Thel.png",
+      "description": "The Gravemind and Thel 'Vadam. From Halo 2: Anniversary campaign level Gravemind.",
+      "width": 1920,
+      "height": 816,
+      "bytes": 1228383,
+      "sha256": "6aa8b11106cf2ad1dda55bec4ee9ab6169d4d4db8bf92b1a998691b03d4976c4"
+    },
+    {
+      "file": "gravemind/02-843d0d8867.png",
+      "source_page": "https://www.halopedia.org/Gravemind",
+      "image_url": "https://halo.wiki.gallery/images/2/26/HTMCC-H2A_Gravemind.png",
+      "description": "The Gravemind.",
+      "width": 1542,
+      "height": 816,
+      "bytes": 1048008,
+      "sha256": "843d0d886747e933e8dff6b4f961813f6126183c96e2e908543940472a5a320c"
+    },
+    {
+      "file": "gravemind/03-73e4c70fa7.jpg",
+      "source_page": "https://www.halopedia.org/Gravemind",
+      "image_url": "https://halo.wiki.gallery/images/2/2e/CF_Primordial.jpg",
+      "description": "Art of the Primordial.",
+      "width": 5100,
+      "height": 5650,
+      "bytes": 2891469,
+      "sha256": "73e4c70fa7049184d612319babe6b7976ad1aba7717084a2f52a6a5295a0d925"
+    },
+    {
+      "file": "gravemind/04-5f1ebfd0a6.jpg",
+      "source_page": "https://www.halopedia.org/Gravemind",
+      "image_url": "https://halo.wiki.gallery/images/9/9f/Originsgravemind.jpg",
+      "description": "The Gravemind in Halo Legends - Origins I.",
+      "width": 1024,
+      "height": 543,
+      "bytes": 44009,
+      "sha256": "5f1ebfd0a627e5bab02200769cb4083f56bd87b0ff32d19345b4e2cafa67d1da"
+    },
+    {
+      "file": "gravemind/05-6b40c2d795.png",
+      "source_page": "https://www.halopedia.org/Gravemind",
+      "image_url": "https://halo.wiki.gallery/images/6/62/Halo-2-Anniversary-Gravemind-2.png",
+      "description": "The Gravemind with a captured John-117. From Halo 2: Anniversary campaign level Gravemind.",
+      "width": 1920,
+      "height": 816,
+      "bytes": 1141970,
+      "sha256": "6b40c2d795214f3c207ff9038976633581810545858a89e0118e73a9d7ba451b"
+    },
+    {
+      "file": "gravemind/06-36f638ed72.jpg",
+      "source_page": "https://www.halopedia.org/Gravemind",
+      "image_url": "https://halo.wiki.gallery/images/7/77/Evo_Weakness_Rookard.jpg",
+      "description": "",
+      "width": 1050,
+      "height": 1800,
+      "bytes": 180268,
+      "sha256": "36f638ed72a4e4459fd8d834b162f4f3cb324fb6c4ac5fd19e7abf01ae96be57"
+    },
+    {
+      "file": "gravemind/07-7b5a4ec535.jpg",
+      "source_page": "https://www.halopedia.org/Gravemind",
+      "image_url": "https://halo.wiki.gallery/images/c/c6/Gravemind_Halo3.jpg",
+      "description": "A screenshot of the Gravemind moment while walking through Indulgence of Conviction on the level Floodgate.",
+      "width": 1360,
+      "height": 763,
+      "bytes": 54200,
+      "sha256": "7b5a4ec535d15862407466eb7b2236fb748478e40dd28d70a0547ec01b050c6e"
+    },
+    {
+      "file": "gravemind/08-1136f30231.jpg",
+      "source_page": "https://www.halopedia.org/Gravemind",
+      "image_url": "https://halo.wiki.gallery/images/d/d6/GravemindMainTentaclesHalo3.jpg",
+      "description": "",
+      "width": 1640,
+      "height": 1106,
+      "bytes": 119878,
+      "sha256": "1136f302312e95902a3610aa93ab695ab04508044f7aa4256ee4188cd98a4f79"
+    },
+    {
+      "file": "gravemind/09-93d7faaaf8.png",
+      "source_page": "https://www.halopedia.org/Gravemind",
+      "image_url": "https://halo.wiki.gallery/images/c/cf/H2A_Gravemind_Loadscreen.png",
+      "description": "",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 1633788,
+      "sha256": "93d7faaaf8aece6a327703d2657e2990f7041725eea482831d7e304570e7ed5f"
+    },
+    {
+      "file": "gravemind/10-728e01cb90.png",
+      "source_page": "https://www.halopedia.org/Gravemind",
+      "image_url": "https://halo.wiki.gallery/images/3/35/HTMCC-H2A_NoSalvationOnThisRing.png",
+      "description": "The Gravemind explains Halo's purpose to John-117 and Arbiter Thel 'Vadamee. From Halo 2: Anniversary campaign level Gravemind.",
+      "width": 1920,
+      "height": 816,
+      "bytes": 960046,
+      "sha256": "728e01cb901d59f8b8f924ae9c19bf02eeeda80e0ffa9256a3e538857b060595"
+    },
+    {
+      "file": "gravemind/11-a89f1e9f6b.png",
+      "source_page": "https://www.halopedia.org/Gravemind",
+      "image_url": "https://halo.wiki.gallery/images/4/46/HTMCC-H2A_ThisRingWillMakeUsBrothers.png",
+      "description": "The Gravemind with John-117 and Arbiter Thel 'Vadamee. From Halo 2: Anniversary campaign level Gravemind.",
+      "width": 1920,
+      "height": 816,
+      "bytes": 1064390,
+      "sha256": "a89f1e9f6b4cd5007f513c95da456ea2990f490991e396954704eaf39af24796"
+    },
+    {
+      "file": "gravemind/12-776bd85e5b.png",
+      "source_page": "https://www.halopedia.org/Gravemind",
+      "image_url": "https://halo.wiki.gallery/images/d/d5/Graphic_Halo.png",
+      "description": "Graphic Halo.png",
+      "width": 256,
+      "height": 256,
+      "bytes": 36316,
+      "sha256": "776bd85e5b7d83ba3eb5f064ba693f7f70104bf8f35f8d732157a5bf516f8ead"
+    }
+  ],
+  "errors": []
+}
