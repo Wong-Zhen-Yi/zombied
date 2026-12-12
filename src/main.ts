@@ -1,6 +1,10 @@
 import "./style.css";
 import { Game } from "./game";
 import { bindHud } from "./hud";
+import { loadCombatForm } from "./combatform";
+
+// Loaded before anything can spawn; a failure falls back to the procedural combat form.
+await loadCombatForm().catch((error) => console.warn(error));
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const game = new Game(canvas);

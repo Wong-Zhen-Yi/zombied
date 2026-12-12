@@ -10,6 +10,7 @@
     "prototype:infected": "vite --open /src/infected-prototype.html",
     "prototype:rebuild": "vite --open /src/infected-rebuild.html",
     "verify": "npm run build",
+    "bake:combatform": "node scripts/bake-combatform.ts",
     "start": "vite --host 127.0.0.1 --port 5173"
   },
   "devDependencies": {

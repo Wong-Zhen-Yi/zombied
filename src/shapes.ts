@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { glowTexture, surfaceTexture } from "./textures";
 import type { InfectedKind, ItemKind, WeaponId } from "./types";
 import { makeParasiteBody } from "./floodmodels";
+import { combatFormReady, makeCombatBody } from "./combatform";
 
 const gunMat = (color: number, rough = 0.55): THREE.MeshStandardMaterial =>
   new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.35 });
@@ -387,8 +388,9 @@ export function makeRaiderBody(radius: number, height: number): THREE.Group {
 }
 
 /**
- * Parasite forms (see floodmodels.ts). The returned group also exposes
- * update(dt), setDead, swell, charge, lash and detach for View3D to drive.
+ * Flood forms. The combat form is the sculpted mesh (combatform.ts); the rest are built in
+ * floodmodels.ts, whose groups also expose update(dt), setDead, swell, charge, lash and detach.
+ * The procedural combat form there only shows if the sculpted mesh fails to load.
  */
 export function makeFloodBody(
   kind: InfectedKind,
@@ -396,5 +398,6 @@ export function makeFloodBody(
   height: number,
 ): THREE.Group {
   if (kind === "raider") return makeRaiderBody(radius, height);
+  if (kind === "combat" && combatFormReady()) return makeCombatBody(radius, height);
   return makeParasiteBody(kind, radius, height);
 }

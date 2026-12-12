@@ -2,7 +2,7 @@ import { FORM_CANON, type ParasiteKind } from "./floodmodels";
 import type { Infected, InfectedKind } from "./types";
 
 /**
- * Per-form hit zones, laid out to match the parasite meshes in floodmodels.ts.
+ * Per-form hit zones, laid out to match the meshes in floodmodels.ts (combat form: combatsculpt.ts).
  * Zones are spheres (optionally squashed vertically) in model space:
  * x = the form's right, y = up, z = the way it faces.
  */
@@ -63,17 +63,22 @@ const L = (x: number, y: number, z: number, r: number, ry?: number): ZoneShape =
 const CANON_ZONES: Record<ParasiteKind, ZoneShape[]> = {
   // One generous blob: pods die to any hit anyway
   infection: [{ zone: "torso", x: 0, y: 8.5, z: 0, r: 12 }],
+  // Sculpted mesh (combatsculpt.ts): the clawed arm is on +x, the human arm on -x
   combat: [
-    // The growth mass that displaced the head, and the host head lolling on its right shoulder
-    { zone: "head", x: -1.2, y: 41.2, z: 4.3, r: 6 },
-    { zone: "head", x: 5.2, y: 38.2, z: 6.4, r: 3.2 },
-    { zone: "torso", x: 0, y: 22, z: 0.3, r: 6.6 },
-    { zone: "torso", x: 0, y: 31, z: 2.5, r: 7 },
-    // Club arm (severable)
-    { zone: "arm", x: -10.2, y: 29, z: 4, r: 4.4, sever: true },
-    { zone: "arm", x: -11, y: 16.5, z: 9.3, r: 6.4, sever: true },
-    { zone: "arm", x: 9.3, y: 27, z: 4, r: 3.2, ry: 6 },
-    L(-4.6, 9, 0.6, 3.8, 8.5), L(4.6, 9, 0.6, 3.8, 8.5),
+    // The growth that has swallowed the head
+    { zone: "head", x: -2.6, y: 45, z: 5, r: 5 },
+    { zone: "head", x: 4.6, y: 45, z: 4.4, r: 5 },
+    { zone: "torso", x: 0.6, y: 37, z: 3.4, r: 6 },
+    { zone: "torso", x: 0, y: 29.5, z: -2, r: 4.6 },
+    // Clawed arm (severable): upper arm, elbow, forearm, hand, claws
+    { zone: "arm", x: 10.4, y: 38, z: 0, r: 3.8, sever: true },
+    { zone: "arm", x: 12, y: 32.8, z: -1, r: 3.6, sever: true },
+    { zone: "arm", x: 13.5, y: 27.5, z: 1.4, r: 3.6, sever: true },
+    { zone: "arm", x: 14.9, y: 22, z: 5, r: 3.4, sever: true },
+    { zone: "arm", x: 15.6, y: 14, z: 6, r: 2.4, ry: 6.5, sever: true },
+    { zone: "arm", x: -9, y: 33, z: 1.6, r: 3, ry: 9 },
+    L(-4.2, 21, -1, 3.2, 7), L(3.8, 21, -2, 3.2, 7),
+    L(-5.6, 8.5, -1.2, 3, 9), L(5.9, 8.5, -3, 3, 9),
   ],
   stalker: [
     { zone: "head", x: 0, y: 27, z: 14.5, r: 4.6 },
