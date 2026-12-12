@@ -2,21 +2,25 @@ import { sfx } from "./audio";
 import { applyExplosion, damageInfected, hitReact, type CombatFx } from "./combat";
 import { uid } from "./entities";
 import { FLOOD_HEIGHT } from "./hitzones";
-import { resolveCircleWalls } from "./map";
 import { dist, norm, scale, v, type Vec2 } from "./math";
-import type { GrenadeKind, Infected, Projectile, Rect, Survivor } from "./types";
+import type { GrenadeKind, Infected, Projectile, Survivor } from "./types";
 import { GRENADE_ORDER } from "./weapons";
+import { GRAVITY, type World } from "./world";
 
 /**
- * Thrown explosives.
- * - Frag: flies in an arc, bounces off walls and the ground, 2 s fuse.
+ * Thrown explosives. All of them fly in a 3D arc, off walls, floors,
+ * ceilings and ramps, and onto (or off) raised floors.
+ * - Frag: bounces, 2 s fuse.
  * - Plasma: sticks to the first Flood form it touches (or wherever it lands),
  *   then a short fuse; a stuck form takes the full blast.
- * - Pipe bomb / molotov: the L4D throwables (flat throw; pipe lures commons).
+ * - Pipe bomb: bounces like a frag and lures combat forms until it goes off.
+ * - Molotov: bursts into fire on the first thing it hits.
  */
 
-const GRAVITY = 820;
 const FRAG_FUSE = 2;
+const PIPE_FUSE = 3.2;
+/** A molotov that somehow never hits anything still bursts. */
+const MOLOTOV_MAX_LIFE = 4;
 const PLASMA_FUSE = 1.1;
 /** A plasma that never touches anything still goes off eventually. */
 const PLASMA_MAX_LIFE = 3;
@@ -83,32 +87,25 @@ export function throwGrenade(
   if (s.state !== "alive" || grenadeCount(s, kind) <= 0) return false;
   addGrenades(s, kind, -1);
   const d = norm(dir);
-  const start = v(s.pos.x + d.x * 18, s.pos.y + d.y * 18);
+  const start = { ...s.pos };
   sfx.throwGrenade(s.isPlayer);
-
-  if (kind === "pipe" || kind === "molotov") {
-    projectiles.push({
-      id: uid("proj"),
-      kind,
-      pos: start,
-      vel: scale(d, kind === "pipe" ? 280 : 260),
-      life: kind === "pipe" ? 2.2 : 0.9,
-      radius: 8,
-      ownerId: s.id,
-    });
-    return true;
-  }
-
-  const v0 = speed ?? (kind === "frag" ? 470 : 440);
+  const v0 = speed ?? (kind === "frag" ? 470 : kind === "molotov" ? 420 : 440);
   const elev = Math.max(-0.6, Math.min(1.2, pitch + THROW_LOFT));
   projectiles.push({
     id: uid("proj"),
     kind,
     pos: start,
     vel: scale(d, Math.cos(elev) * v0),
-    y: s.isPlayer ? 48 - s.crouch * 20 + s.height : 44,
+    y: s.elev + (s.isPlayer ? 48 - s.crouch * 20 : 44),
     vy: Math.sin(elev) * v0,
-    life: kind === "frag" ? FRAG_FUSE : PLASMA_MAX_LIFE,
+    life:
+      kind === "frag"
+        ? FRAG_FUSE
+        : kind === "plasma"
+          ? PLASMA_MAX_LIFE
+          : kind === "pipe"
+            ? PIPE_FUSE
+            : MOLOTOV_MAX_LIFE,
     radius: 4,
     ownerId: s.id,
     stuckTo: null,
@@ -127,49 +124,43 @@ export const BOT_LOB_ELEV = 0.5;
 export function updateProjectiles(
   projectiles: Projectile[],
   dt: number,
-  walls: Rect[],
+  world: World,
   infected: Infected[],
   survivors: Survivor[],
   fx: CombatFx,
 ): Projectile[] {
   for (const p of projectiles) {
+    const steps = Math.max(1, Math.ceil(Math.hypot(p.vel.x, p.vy, p.vel.y) * dt / p.radius));
+    for (let i = 0; i < steps; i++) {
+      flyArc(p, dt / steps, world, infected, survivors);
+      if (p.stuck || p.life <= 0) break;
+    }
     p.life -= dt;
-    if (p.y !== undefined) flyArc(p, dt, walls, infected, survivors);
-    else flyFlat(p, dt, walls, infected);
-    if (p.life <= 0) detonate(p, infected, survivors, fx);
+    if (p.kind === "pipe") lure(p, infected, dt, world);
+    if (p.life <= 0) detonate(p, world, infected, survivors, fx);
   }
   return projectiles.filter((p) => p.life > 0);
 }
 
-/** Pipe bomb / molotov: straight line at chest height, stop at walls. */
-function flyFlat(p: Projectile, dt: number, walls: Rect[], infected: Infected[]): void {
-  p.pos.x += p.vel.x * dt;
-  p.pos.y += p.vel.y * dt;
-  const hitWall = resolveCircleWalls(p.pos.x, p.pos.y, p.radius, walls);
-  if (Math.hypot(hitWall.x - p.pos.x, hitWall.y - p.pos.y) > 0.1) {
-    p.pos.x = hitWall.x;
-    p.pos.y = hitWall.y;
-    p.life = 0;
-  }
-  if (p.kind !== "pipe") return;
-  // Pipe bomb beeps: common forms are drawn to it
+/** Pipe bomb beeps: common forms nearby are drawn to it. */
+function lure(p: Projectile, infected: Infected[], dt: number, world: World): void {
   for (const inf of infected) {
     if (inf.kind !== "combat" || inf.state === "dead") continue;
-    if (dist(inf.pos, p.pos) < 280) {
+    if (Math.hypot(dist(inf.pos, p.pos), p.y - inf.elev) < 280 &&
+        world.los({ x: inf.pos.x, y: inf.elev + 24, z: inf.pos.y }, { x: p.pos.x, y: p.y, z: p.pos.y })) {
       inf.alerted = true;
       inf.wanderTarget = { ...p.pos };
       const pull = Math.atan2(p.pos.y - inf.pos.y, p.pos.x - inf.pos.x);
-      inf.pos.x += Math.cos(pull) * 70 * dt;
-      inf.pos.y += Math.sin(pull) * 70 * dt;
+      world.moveBody(inf, Math.cos(pull) * 70 * dt, Math.sin(pull) * 70 * dt, 0, FLOOD_HEIGHT[inf.kind]);
     }
   }
 }
 
-/** Frag / plasma: ballistic arc with bounces, or riding a form it stuck to. */
+/** Ballistic arc with bounces, or riding a form it stuck to. */
 function flyArc(
   p: Projectile,
   dt: number,
-  walls: Rect[],
+  world: World,
   infected: Infected[],
   survivors: Survivor[],
 ): void {
@@ -178,27 +169,31 @@ function flyArc(
     if (host && host.state !== "dead" && host.state !== "exploded") {
       p.pos.x = host.pos.x;
       p.pos.y = host.pos.y;
-      p.y = FLOOD_HEIGHT[host.kind] * 0.6;
+      p.y = host.elev + FLOOD_HEIGHT[host.kind] * 0.6;
       return;
     }
     // Host died first: the grenade drops where it was
     p.stuckTo = null;
-    p.y = 3;
+    p.y = world.support(p.pos.x, p.pos.y, p.radius, p.y) + 3;
     return;
   }
   if (p.stuck) return;
 
-  p.vy! -= GRAVITY * dt;
-  p.pos.x += p.vel.x * dt;
-  p.pos.y += p.vel.y * dt;
-  p.y! += p.vy! * dt;
+  p.vy -= GRAVITY * dt;
+  const fromY = p.y;
+  let nextY = p.y + p.vy * dt;
 
-  const r = resolveCircleWalls(p.pos.x, p.pos.y, p.radius, walls);
-  const pushX = r.x - p.pos.x;
-  const pushY = r.y - p.pos.y;
-  if (Math.hypot(pushX, pushY) > 0.05) {
-    p.pos.x = r.x;
-    p.pos.y = r.y;
+  // Walls (anything standing above the grenade's underside)
+  const r = world.resolve(p.pos.x + p.vel.x * dt, p.pos.y + p.vel.y * dt, p.radius, p.y - 3, 6, 0);
+  const pushX = r.x - (p.pos.x + p.vel.x * dt);
+  const pushY = r.y - (p.pos.y + p.vel.y * dt);
+  p.pos.x = r.x;
+  p.pos.y = r.y;
+  if (r.pushed) {
+    if (p.kind === "molotov") {
+      p.life = 0;
+      return;
+    }
     if (p.kind === "plasma") {
       stick(p, null, survivors);
       return;
@@ -213,24 +208,49 @@ function flyArc(
     }
   }
 
+  // Ceilings: the underside of a deck or floor above
+  if (p.vy > 0) {
+    const up = { x: p.pos.x, y: fromY + 3, z: p.pos.y };
+    const t = world.raycast(up, { x: p.pos.x, y: nextY + 3, z: p.pos.y });
+    if (t < 1) {
+      if (p.kind === "molotov") {
+        p.life = 0;
+        return;
+      }
+      if (p.kind === "plasma") {
+        stick(p, null, survivors);
+        return;
+      }
+      nextY = fromY;
+      p.vy = -p.vy * 0.3;
+    }
+  }
+  p.y = nextY;
+
   if (p.kind === "plasma") {
     for (const inf of infected) {
       if (inf.state === "dead" || inf.state === "exploded") continue;
       if (dist(inf.pos, p.pos) > inf.radius + 7) continue;
-      if (p.y! > FLOOD_HEIGHT[inf.kind] + 6) continue;
+      if (p.y > inf.elev + FLOOD_HEIGHT[inf.kind] + 6 || p.y < inf.elev - 4) continue;
       stick(p, inf, survivors);
       return;
     }
   }
 
-  if (p.y! <= 3) {
-    p.y = 3;
+  // Floors: the ground, a deck, a ramp
+  const floor = world.support(p.pos.x, p.pos.y, p.radius, Math.max(fromY, p.y) + 2);
+  if (p.y <= floor + 3) {
+    p.y = floor + 3;
     if (p.kind === "plasma") {
       stick(p, null, survivors);
       return;
     }
-    if (p.vy! < -70) {
-      p.vy = -p.vy! * 0.38;
+    if (p.kind === "molotov") {
+      p.life = 0;
+      return;
+    }
+    if (p.vy < -70) {
+      p.vy = -p.vy * 0.38;
       p.vel.x *= 0.62;
       p.vel.y *= 0.62;
       sfx.bounce();
@@ -256,19 +276,21 @@ function stick(p: Projectile, host: Infected | null, survivors: Survivor[]): voi
 
 function detonate(
   p: Projectile,
+  world: World,
   infected: Infected[],
   survivors: Survivor[],
   fx: CombatFx,
 ): void {
+  const at = p.y;
   switch (p.kind) {
     case "pipe":
-      applyExplosion(p.pos, 110, 180, infected, survivors, fx);
+      applyExplosion(p.pos, at, 110, 180, world, infected, survivors, fx);
       break;
     case "molotov":
-      applyExplosion(p.pos, 90, 60, infected, survivors, fx, true);
+      applyExplosion(p.pos, at, 90, 60, world, infected, survivors, fx, true);
       break;
     case "frag":
-      applyExplosion(p.pos, FRAG_BLAST.radius, FRAG_BLAST.damage, infected, survivors, fx);
+      applyExplosion(p.pos, at, FRAG_BLAST.radius, FRAG_BLAST.damage, world, infected, survivors, fx);
       break;
     case "plasma": {
       const host = p.stuckTo ? infected.find((i) => i.id === p.stuckTo) : null;
@@ -276,7 +298,18 @@ function detonate(
         infected.push(...damageInfected(host, PLASMA_STUCK_DAMAGE, fx, survivors));
         hitReact(host, PLASMA_STUCK_DAMAGE, p.pos, survivors, true, 1.5);
       }
-      applyExplosion(p.pos, PLASMA_BLAST.radius, PLASMA_BLAST.damage, infected, survivors, fx, false, true);
+      applyExplosion(
+        p.pos,
+        at,
+        PLASMA_BLAST.radius,
+        PLASMA_BLAST.damage,
+        world,
+        infected,
+        survivors,
+        fx,
+        false,
+        true,
+      );
       break;
     }
     default:

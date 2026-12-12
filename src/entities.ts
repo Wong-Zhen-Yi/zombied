@@ -1,6 +1,7 @@
 import { v, type Vec2 } from "./math";
 import type { Infected, InfectedKind, Survivor, WeaponId } from "./types";
 import { WEAPONS } from "./weapons";
+import { newNav } from "./world";
 
 let nextId = 1;
 
@@ -38,8 +39,10 @@ export function createSurvivors(spawns: Vec2[]): Survivor[] {
       radius: 14,
       facing: 0,
       pitch: 0,
-      height: 0,
+      elev: 0,
       velY: 0,
+      ground: 0,
+      nav: newNav(),
       hp: 100,
       maxHp: 100,
       shield: 100,
@@ -109,13 +112,17 @@ const INFECTED_STATS: Record<InfectedKind, InfectedStats> = {
   pure: { hp: 3400, speed: 120, radius: 30 },
 };
 
-export function createInfected(kind: InfectedKind, pos: Vec2): Infected {
+export function createInfected(kind: InfectedKind, pos: Vec2, elev = 0): Infected {
   const stats = INFECTED_STATS[kind];
   return {
     id: uid("inf"),
     kind,
     pos: v(pos.x, pos.y),
     vel: v(),
+    elev,
+    velY: 0,
+    ground: elev,
+    nav: newNav(),
     radius: stats.radius,
     facing: 0,
     hp: stats.hp,

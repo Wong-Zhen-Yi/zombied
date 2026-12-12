@@ -1,4 +1,5 @@
 import type { Vec2 } from "./math";
+import type { NavState, P3, World } from "./world";
 
 export type Team = "survivor" | "infected";
 
@@ -59,10 +60,36 @@ export type WallStyle =
   | "aa"
   | "rubble"
   | "gate"
-  | "wreck";
+  | "wreck"
+  /** Floor slab: hotel mezzanine, balcony, raised terrace. */
+  | "slab"
+  /** Waist-high railing along a deck or balcony edge. */
+  | "rail";
 
 export interface LevelWall extends Rect {
   style?: WallStyle;
+  /** Underside height (0 = standing on the ground). Bodies walk under it if their head clears it. */
+  base: number;
+  /** Top height. A walkable surface if you can get up there. */
+  top: number;
+}
+
+/** A sloped walkable surface (or stairs) rising toward one side of its rect. */
+export interface Ramp extends Rect {
+  /** Side the ramp rises toward: e = +x, w = −x, s = +map y, n = −map y. */
+  rise: "e" | "w" | "n" | "s";
+  low: number;
+  high: number;
+  /** Drawn as steps instead of a smooth slope (collision is the same). */
+  stairs?: boolean;
+  style?: "bridge" | "concrete" | "hotel";
+}
+
+/** A waypoint on a walkable surface (map x, y and its height). */
+export interface NavPoint {
+  x: number;
+  y: number;
+  elev: number;
 }
 
 export interface WeaponDef {
@@ -150,10 +177,14 @@ export interface Survivor {
   facing: number;
   /** First-person pitch (player only; radians). */
   pitch: number;
-  /** Vertical height above ground (jump). */
-  height: number;
+  /** Feet height in the world (World / Body). */
+  elev: number;
   /** Vertical velocity for jump/fall. */
   velY: number;
+  /** Height of the surface underfoot. */
+  ground: number;
+  /** Bots: route through the waypoint graph. */
+  nav: NavState;
   hp: number;
   maxHp: number;
   /** Halo energy shields — regenerate after delay. */
@@ -192,7 +223,7 @@ export interface Survivor {
   burstLeft: number;
   burstTimer: number;
   /** Where a bot's burst is aimed (player bursts follow the camera). */
-  burstTarget: Vec2 | null;
+  burstTarget: P3 | null;
   /** Rounds fired by the right hand / left hand (view reads these for flashes). */
   shots: number;
   leftShots: number;
@@ -231,6 +262,11 @@ export interface Infected {
   kind: InfectedKind;
   pos: Vec2;
   vel: Vec2;
+  /** Feet height, vertical speed and the surface underfoot (World / Body). */
+  elev: number;
+  velY: number;
+  ground: number;
+  nav: NavState;
   radius: number;
   facing: number;
   hp: number;
@@ -268,6 +304,8 @@ export interface Pickup {
   id: string;
   kind: ItemKind;
   pos: Vec2;
+  /** Height of the surface it lies on. */
+  elev: number;
   taken: boolean;
   /** Weapon pickups: which gun, and the rounds it holds. */
   gun?: WeaponId;
@@ -284,9 +322,9 @@ export interface Projectile {
   life: number;
   radius: number;
   ownerId: string;
-  /** Height and vertical speed for grenades that fly in an arc (frag, plasma). */
-  y?: number;
-  vy?: number;
+  /** Height and vertical speed (thrown grenades fly in an arc). */
+  y: number;
+  vy: number;
   /** Plasma: the Flood form it is stuck to. */
   stuckTo?: string | null;
   /** Plasma: stuck to the ground or a form (fuse is running). */
@@ -295,6 +333,8 @@ export interface Projectile {
 
 export interface Decal {
   pos: Vec2;
+  /** Height of the surface it is drawn on (default 0). */
+  elev?: number;
   life: number;
   color: string;
   radius: number;
@@ -318,8 +358,11 @@ export interface Level {
   width: number;
   height: number;
   walls: LevelWall[];
+  ramps: Ramp[];
+  /** 3D collision, raycasts and waypoint navigation. */
+  world: World;
   spawnPoints: Vec2[];
-  infectedSpawns: Vec2[];
+  infectedSpawns: NavPoint[];
   startSaferoom: Rect;
   endSaferoom: Rect;
   door: LevelWall;

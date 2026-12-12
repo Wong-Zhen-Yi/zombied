@@ -32,7 +32,8 @@ No accounts, no telemetry, no user save data in-repo. Do not commit secrets. Dem
 | `src/grenades.ts` | Frag / plasma / pipe / molotov throws, arcs, sticking, detonation |
 | `src/hitzones.ts` | Per-form head / torso / limb hit zones (match `makeFloodBody`) |
 | `src/ai.ts` / `director.ts` | Bots + AI Director |
-| `src/map.ts` | Outskirts map (`createOutskirtsLevel`) |
+| `src/map.ts` | Outskirts geometry, ramps, and navigation waypoints |
+| `src/world.ts` | 3D collision, grounding, raycasts and waypoint navigation |
 | `scripts/` | Shared launcher |
 
 ## Commands
