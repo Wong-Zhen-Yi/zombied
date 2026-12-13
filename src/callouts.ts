@@ -9,9 +9,9 @@
  */
 
 import { audioSettings } from "./audio";
-import { losClear } from "./map";
+import { bodyPoint, type World } from "./world";
 import type { CombatFx } from "./combat";
-import type { GrenadeKind, Infected, Pickup, Rect, Survivor } from "./types";
+import type { GrenadeKind, Infected, Pickup, Survivor } from "./types";
 
 export type CalloutKind =
   | "reload"
@@ -163,7 +163,7 @@ export class Callouts {
     survivors: Survivor[],
     infected: Infected[],
     pickups: Pickup[],
-    walls: Rect[],
+    world: World,
     fx: CombatFx,
   ): void {
     this.clock += dt;
@@ -218,7 +218,7 @@ export class Callouts {
       for (const s of living) {
         if (s.state !== "alive") continue;
         const d = Math.hypot(s.pos.x - inf.pos.x, s.pos.y - inf.pos.y);
-        if (d < bestD && losClear(s.pos, inf.pos, walls)) {
+        if (d < bestD && world.los(bodyPoint(s, 56), bodyPoint(inf, 30))) {
           best = s;
           bestD = d;
         }

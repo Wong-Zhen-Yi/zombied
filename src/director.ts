@@ -1,7 +1,8 @@
 import { chance, randInt, randRange, v } from "./math";
 import { createInfected } from "./entities";
-import { losClear, pointInRect } from "./map";
-import type { DirectorState, Infected, Level, Survivor } from "./types";
+import { pointInRect } from "./map";
+import type { DirectorState, Infected, Level, NavPoint, Survivor } from "./types";
+import { bodyPoint } from "./world";
 
 export function createDirector(): DirectorState {
   return {
@@ -97,7 +98,7 @@ export function updateDirector(
     if (!d.tankSpawned) {
       d.tankSpawned = true;
       const spawn = pickSpawnAwayFromSurvivors(level, living, 280);
-      if (spawn) spawned.push(createInfected("pure", spawn));
+      if (spawn) spawned.push(createInfected("pure", spawn, spawn.elev));
     }
   }
 
@@ -113,7 +114,7 @@ export function updateDirector(
         break;
       const spawn = pickSpawnAwayFromSurvivors(level, living, 200);
       if (spawn) {
-        const c = createInfected("combat", spawn);
+        const c = createInfected("combat", spawn, spawn.elev);
         c.alerted = d.phase !== "calm";
         spawned.push(c);
       }
@@ -133,7 +134,7 @@ export function updateDirector(
         break;
       const spawn = pickSpawnAwayFromSurvivors(level, living, 180);
       if (spawn) {
-        const pod = createInfected("infection", spawn);
+        const pod = createInfected("infection", spawn, spawn.elev);
         pod.alerted = true;
         spawned.push(pod);
       }
@@ -143,12 +144,12 @@ export function updateDirector(
   // Ambient Flood in calm
   if (d.phase === "calm" && combatAlive < 5 && chance(0.2 * dt)) {
     const spawn = pickSpawnAwayFromSurvivors(level, living, 280);
-    if (spawn) spawned.push(createInfected("combat", spawn));
+    if (spawn) spawned.push(createInfected("combat", spawn, spawn.elev));
   }
   if (d.phase === "calm" && podsAlive < 2 && chance(0.12 * dt)) {
     const spawn = pickSpawnAwayFromSurvivors(level, living, 260);
     if (spawn) {
-      const pod = createInfected("infection", spawn);
+      const pod = createInfected("infection", spawn, spawn.elev);
       pod.alerted = true;
       spawned.push(pod);
     }
@@ -175,7 +176,7 @@ export function updateDirector(
     if (existing < cap) {
       const spawn = pickSpawnAwayFromSurvivors(level, living, 240);
       if (spawn) {
-        const s = createInfected(kind, spawn);
+        const s = createInfected(kind, spawn, spawn.elev);
         s.alerted = true;
         spawned.push(s);
         d.specialCooldown = d.finaleActive
@@ -192,13 +193,17 @@ function pickSpawnAwayFromSurvivors(
   level: Level,
   survivors: Survivor[],
   minDist: number,
-): { x: number; y: number } | null {
-  const walls = level.doorOpen ? level.walls : [...level.walls, level.door];
+): NavPoint | null {
+  const world = level.world;
   for (let attempt = 0; attempt < 24; attempt++) {
     const base = level.infectedSpawns[randInt(0, level.infectedSpawns.length - 1)]!;
     const pos = v(base.x + randRange(-40, 40), base.y + randRange(-40, 40));
     if (pointInRect(pos.x, pos.y, level.startSaferoom)) continue;
     if (level.doorOpen && pointInRect(pos.x, pos.y, level.endSaferoom)) continue;
+    // Stand on whatever is there at the spawn's own height (deck, floor, street)
+    const elev = world.support(pos.x, pos.y, 12, base.elev + 18);
+    if (Math.abs(elev - base.elev) > 18) continue; // jittered off a ledge
+    if (world.resolve(pos.x, pos.y, 14, elev, 50).pushed) continue;
     const tooClose = survivors.some((s) => {
       const dx = s.pos.x - pos.x;
       const dy = s.pos.y - pos.y;
@@ -206,8 +211,10 @@ function pickSpawnAwayFromSurvivors(
     });
     if (tooClose) continue;
     const player = survivors.find((s) => s.isPlayer);
-    if (player && losClear(pos, player.pos, walls) && attempt < 12) continue;
-    return pos;
+    const seen =
+      player && world.los(bodyPoint(player, 56), { x: pos.x, y: elev + 30, z: pos.y });
+    if (seen && attempt < 12) continue;
+    return { x: pos.x, y: pos.y, elev };
   }
   return null;
 }
