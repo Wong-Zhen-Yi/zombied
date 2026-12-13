@@ -859,7 +859,7 @@ export function updateSurvivorBots(
       }
     }
 
-    if (bot.hp + bot.tempHp < 40 && bot.pills > 0 && chance(0.4 * dt)) {
+    if (bot.hp + bot.tempHp < bot.maxHp * 0.4 && bot.pills > 0 && chance(0.4 * dt)) {
       bot.pills -= 1;
       bot.tempHp = Math.min(50, bot.tempHp + 50);
     }

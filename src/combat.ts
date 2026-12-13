@@ -881,6 +881,9 @@ export function explodeBoomer(
 
 export function addInfection(s: Survivor, amount: number, fx: CombatFx): void {
   if (s.state === "dead") return;
+  // A bigger health bar resists infection in proportion, or the extra health
+  // would never be reached before turning
+  amount *= 100 / s.maxHp;
   s.infection = Math.min(100, s.infection + amount);
   fx.floats.push({
     pos: v(s.pos.x, s.pos.y - 26),
@@ -1043,7 +1046,7 @@ export function updateRevive(
   target.reviveProgress += dt / 5; // 5 seconds
   if (target.reviveProgress >= 1) {
     target.state = "alive";
-    target.hp = 30;
+    target.hp = Math.round(target.maxHp * 0.3);
     target.shield = Math.floor(target.maxShield * 0.35);
     target.shieldDelay = 0;
     target.tempHp = 0;
