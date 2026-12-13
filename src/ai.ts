@@ -12,6 +12,7 @@ import {
 import { separateSurvivors } from "./map";
 import {
   addInfection,
+  beginRevive,
   CHEST_HEIGHT,
   corpseCenter,
   MELEE_HEIGHT,
@@ -608,8 +609,10 @@ export function updateSurvivorBots(
   fx: CombatFx,
   playerCalledHelp: boolean,
   projectiles: Projectile[],
+  aiPlaytest: boolean,
 ): void {
   const player = survivors.find((s) => s.isPlayer);
+  const extracting = aiPlaytest && level.doorOpen;
   const livingInf = infected.filter(
     (i) => i.state !== "dead" && i.state !== "exploded",
   );
@@ -685,7 +688,7 @@ export function updateSurvivorBots(
     }
 
     if (needHelp && (playerCalledHelp || dist(bot.pos, needHelp.pos) < 500)) {
-      if (player && player.state !== "dead") {
+      if (!extracting && player && player.state !== "dead") {
         const flank = followSlotPoint(player, slot);
         const toHelp = norm(sub(needHelp.pos, flank));
         moveTarget = {
@@ -698,7 +701,9 @@ export function updateSurvivorBots(
       moveRef = needHelp.ground;
       const sameFloor = Math.abs(needHelp.elev - bot.elev) < 40;
       if (needHelp.state === "incap" && sameFloor && dist(bot.pos, needHelp.pos) < 45) {
-        needHelp.beingRevivedBy = bot.id;
+        if (!needHelp.beingRevivedBy && world.los(bodyPoint(bot, 34), bodyPoint(needHelp, 18))) {
+          beginRevive(bot, needHelp);
+        }
       }
       if (needHelp.pinnedBy) {
         const hunter = livingInf.find((i) => i.id === needHelp.pinnedBy);
@@ -707,6 +712,14 @@ export function updateSurvivorBots(
         const smoker = livingInf.find((i) => i.id === needHelp.smokedBy);
         if (smoker) shootTarget = smoker;
       }
+      if (extracting) shootTarget ??= nearest;
+    } else if (extracting) {
+      const room = level.endSaferoom;
+      // Give each bot a destination inside. Formation offsets can land on
+      // the wrong side of the bunker wall as the leader turns to shoot.
+      moveTarget = { x: room.x + room.w / 2, y: room.y + room.h / 2 + [-60, 60, 120][slot]! };
+      moveRef = 0;
+      shootTarget = nearest;
     } else if (regroup) {
       shootTarget = nearest;
     } else if (nearest) {
@@ -750,7 +763,7 @@ export function updateSurvivorBots(
     }
 
     // Quiet moment: grab a better gun lying nearby
-    if (!regroup && !needHelp && (!nearest || nearestD > 260)) {
+    if (!extracting && !regroup && !needHelp && (!nearest || nearestD > 260)) {
       const gun = wantedGun(bot, level.pickups, player);
       if (gun) {
         moveTarget = gun.pos;
@@ -773,6 +786,7 @@ export function updateSurvivorBots(
     if (
       player &&
       player.state === "alive" &&
+      !extracting &&
       !revivingClose &&
       blocksPlayerAim(player, bot)
     ) {
@@ -815,12 +829,12 @@ export function updateSurvivorBots(
     const dMove = Math.hypot(to.x, to.y);
     let stepX = 0;
     let stepY = 0;
-    if (dMove > 8 || (pathing && dMove > 1) || sepX || sepY) {
+    if (!revivingClose && (dMove > 8 || (pathing && dMove > 1) || sepX || sepY)) {
       const desired = dMove > 8 || pathing ? norm(to) : { x: 0, y: 0 };
       const mx = desired.x + sepX * 0.85;
       const my = desired.y + sepY * 0.85;
       const mlen = Math.hypot(mx, my) || 1;
-      const speed = regroup ? 220 : clearingAim ? 175 : 145;
+      const speed = extracting || regroup ? 220 : clearingAim ? 175 : 145;
       stepX = (mx / mlen) * speed * dt;
       stepY = (my / mlen) * speed * dt;
     }
@@ -834,7 +848,7 @@ export function updateSurvivorBots(
       const inReach = Math.abs(shootTarget.elev - bot.elev) < MELEE_HEIGHT;
       if (w.sword) {
         if (d < w.range && inReach) swordSwing(bot, world, infected, survivors, fx);
-      } else if (d < reach && inReach && bot.shoveCooldown <= 0 && shootTarget.kind !== "pure") {
+      } else if (!extracting && !revivingClose && d < reach && inReach && bot.shoveCooldown <= 0 && shootTarget.kind !== "pure") {
         // In your face: melee (lunge, or shove a crowd)
         melee(bot, world, infected, survivors, fx);
       } else if (bot.mag <= 0 && bot.reloadTimer <= 0 && bot.reserve > 0) {

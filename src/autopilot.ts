@@ -227,6 +227,7 @@ export function updateAutopilot(
   let fired = false;
 
   const target = pickTarget(p, ctx);
+  const extracting = level.doorOpen;
   if (!target || target.inf.id !== ap.targetId) {
     ap.targetId = target?.inf.id ?? null;
     ap.react = REACTION;
@@ -256,7 +257,7 @@ export function updateAutopilot(
       if (target.d < w.range) swordSwing(p, world, infected, survivors, fx);
       return;
     }
-    if (target.d < reach && p.shoveCooldown <= 0 && inf.kind !== "pure") {
+    if (!extracting && target.d < reach && p.shoveCooldown <= 0 && inf.kind !== "pure") {
       melee(p, world, infected, survivors, fx);
       return;
     }
@@ -333,7 +334,7 @@ export function updateAutopilot(
     (s) => (s.state === "incap" || s.pinnedBy || s.smokedBy) && dist(s.pos, p.pos) < 700,
   );
   const rushing = ctx.director.finaleActive || level.doorOpen;
-  const gear = !needHelp && (!target || target.d > 280) ? wantedGear(p, ap, ctx) : null;
+  const gear = !extracting && !needHelp && (!target || target.d > 280) ? wantedGear(p, ap, ctx) : null;
   // Give up on gear we can't reach in a few seconds
   if (gear && gear.id === ap.gearId) {
     ap.gearTime += dt;
@@ -347,9 +348,11 @@ export function updateAutopilot(
     goal = needHelp.pos;
     goalGround = needHelp.ground;
     const close = dist(p.pos, needHelp.pos) < 44 && Math.abs(needHelp.elev - p.elev) < 40;
-    if (needHelp.state === "incap" && close) {
-      // Revive only once nothing is in our face
-      if (!target || target.d > 140) beginRevive(p, needHelp);
+    if (needHelp.state === "incap" && close && world.los(bodyPoint(p, 34), bodyPoint(needHelp, 18))) {
+      // During extraction the squad can cover the revive.
+      if (!needHelp.beingRevivedBy && (extracting || !target || target.d > 140)) {
+        beginRevive(p, needHelp);
+      }
       hold = true;
     }
   } else if (gear) {

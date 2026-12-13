@@ -244,8 +244,11 @@ export class Input {
   /** Delta of the previous event if it was dropped as a spike, else null. */
   private lastSpike: { dx: number; dy: number } | null = null;
 
-  constructor(canvas: HTMLCanvasElement, private readonly canCaptureMouse: () => boolean) {
+  private readonly canCaptureMouse: () => boolean;
+
+  constructor(canvas: HTMLCanvasElement, canCaptureMouse: () => boolean) {
     this.canvas = canvas;
+    this.canCaptureMouse = canCaptureMouse;
 
     window.addEventListener("keydown", (e) => {
       const action = KEY_BINDINGS[e.code];

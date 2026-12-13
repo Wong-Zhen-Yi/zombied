@@ -277,6 +277,7 @@ export class Game {
       this.fx,
       calledHelp,
       this.projectiles,
+      this.autopilot,
     );
     // One gravity / landing step per survivor per frame (all their moves
     // above slide them across the map; this drops, lands and steps them)
